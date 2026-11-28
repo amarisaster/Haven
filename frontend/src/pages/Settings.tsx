@@ -1031,7 +1031,7 @@ export default function Settings({ onImport, onBack }: SettingsProps) {
               type="text"
               value={coveUrl}
               onChange={(e) => { setCoveUrl(e.target.value); saveTTSSettings({ coveUrl: e.target.value }); }}
-              placeholder="http://192.168.1.50:8440"
+              placeholder="https://cove.example.com"
               style={{ ...inputStyle, fontSize: '12px' }}
             />
             <p style={{ fontSize: '10px', color: 'var(--haven-text-secondary)', marginTop: '4px' }}>

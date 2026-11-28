@@ -14,7 +14,7 @@ export interface TTSSettings {
   browserVoice: string;  // voice name
   elevenLabsKey: string;
   elevenLabsVoiceId: string;
-  coveUrl: string;  // local Cove server, e.g. http://192.168.1.50:8440
+  coveUrl: string;  // Optional Cove server URL configured by the user.
 }
 
 export function getTTSSettings(): TTSSettings {
