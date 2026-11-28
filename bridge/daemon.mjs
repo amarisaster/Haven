@@ -80,7 +80,10 @@ export function validateRevertPaths(workspace, paths) {
 
   return paths.map((path) => {
     if (!value(path)) throw new Error('revert paths must contain non-empty strings.');
-    const target = resolve(workspace, path);
+    // Relay paths are portable: treat both separator styles as directory
+    // boundaries regardless of the bridge host so traversal cannot become a
+    // harmless-looking filename when a Windows path reaches a POSIX daemon.
+    const target = resolve(workspace, path.replaceAll('\\', '/'));
     const localPath = relative(workspace, target);
     if (!localPath || localPath === '..' || localPath.startsWith(`..${process.platform === 'win32' ? '\\' : '/'}`) || isAbsolute(localPath)) {
       throw new Error(`revert path escapes CODEX_WORKSPACE: ${path}`);

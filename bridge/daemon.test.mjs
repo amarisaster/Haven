@@ -56,6 +56,8 @@ test('revert rejects path traversal without invoking git', async () => {
   assert.equal(sent[0].payload.kind, 'error');
   assert.match(sent[0].payload.data.message, /escapes CODEX_WORKSPACE/u);
   assert.throws(() => validateRevertPaths(config.workspace, ['..\\outside.txt']), /escapes CODEX_WORKSPACE/u);
+  assert.throws(() => validateRevertPaths(config.workspace, ['nested/..\\../outside.txt']), /escapes CODEX_WORKSPACE/u);
+  assert.deepEqual(validateRevertPaths(config.workspace, ['src\\inside.txt']), ['src/inside.txt']);
 });
 
 test('a concurrent run receives busy while the active run continues', async () => {
