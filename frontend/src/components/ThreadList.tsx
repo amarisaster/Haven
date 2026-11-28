@@ -1,14 +1,15 @@
 import { useState, useEffect } from 'react';
 import type { Thread } from '../lib/types';
-import { getThreads, deleteThread, renameThread } from '../lib/api';
+import { getThreads, deleteThread, renameThread, setThreadEphemeral } from '../lib/api';
 import { deleteWallpaper } from '../lib/wallpaper-store';
+import { parseServerDate } from '../lib/time';
 import AuthMedia from './AuthMedia';
 import CompanionSwitcher from './CompanionSwitcher';
 
 interface ThreadListProps {
   companionName: string;
   companionAvatar: string;
-  onSelectThread: (id: string) => void;
+  onSelectThread: (id: string, ephemeral?: number) => void;
   onNewThread: () => void;
   onOpenSettings: () => void;
   onOpenImport: () => void;
@@ -20,7 +21,7 @@ interface ThreadListProps {
 
 function formatTime(dateStr: string | null): string {
   if (!dateStr) return '';
-  const date = new Date(dateStr);
+  const date = parseServerDate(dateStr);
   const now = new Date();
   const diff = Math.floor((now.getTime() - date.getTime()) / (1000 * 60 * 60 * 24));
   if (diff === 0) return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -66,6 +67,16 @@ export default function ThreadList({
     await deleteThread(id);
     deleteWallpaper(`wp-${id}`).catch(() => {});
     loadThreads();
+  };
+
+  // "Private" — the worker skips proactive memory extraction for this thread
+  // entirely, so a roleplay can't end up folded into long-term memory.
+  const togglePrivate = async (e: React.MouseEvent, t: Thread) => {
+    e.stopPropagation();
+    try {
+      await setThreadEphemeral(t.id, !t.ephemeral);
+      loadThreads();
+    } catch {}
   };
 
   const startEdit = (e: React.MouseEvent, t: Thread) => {
@@ -193,7 +204,7 @@ export default function ThreadList({
             return (
               <div
                 key={thread.id}
-                onClick={() => { if (!isEditing) onSelectThread(thread.id); }}
+                onClick={() => { if (!isEditing) onSelectThread(thread.id, thread.ephemeral); }}
                 style={{
                   display: 'flex', alignItems: 'center', gap: '12px', width: '100%',
                   padding: '14px 20px', background: 'transparent',
@@ -239,6 +250,20 @@ export default function ThreadList({
                         <span style={{ fontSize: '14px', fontWeight: 500, color: 'var(--haven-text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                           {thread.title || 'New conversation'}
                         </span>
+                        {/* Private threads are tagged in the list so the state
+                            is never invisible — that was the whole problem. */}
+                        {!!thread.ephemeral && (
+                          <span
+                            title="Private — nothing from this thread is saved to memory"
+                            style={{
+                              marginLeft: '6px', flexShrink: 0, fontSize: '9px', fontWeight: 600,
+                              color: 'var(--haven-text-muted)', border: '1px solid var(--haven-border)',
+                              borderRadius: '4px', padding: '1px 4px', whiteSpace: 'nowrap',
+                            }}
+                          >
+                            🔒 private
+                          </span>
+                        )}
                         <span style={{ fontSize: '11px', color: 'var(--haven-text-muted)', flexShrink: 0, marginLeft: '8px' }}>
                           {formatTime(thread.last_message_at)}
                         </span>
@@ -293,6 +318,15 @@ export default function ThreadList({
                             cursor: 'pointer', textAlign: 'left', borderRadius: '6px',
                           }}
                         >Rename</button>
+                        <button
+                          onClick={(e) => { e.stopPropagation(); setMenuOpenId(null); togglePrivate(e, thread); }}
+                          title="Private threads are never used for memory extraction"
+                          style={{
+                            width: '100%', padding: '8px 12px', background: 'transparent',
+                            border: 'none', color: 'var(--haven-text)', fontSize: '13px',
+                            cursor: 'pointer', textAlign: 'left', borderRadius: '6px',
+                          }}
+                        >{thread.ephemeral ? 'Unmark private' : 'Mark private'}</button>
                         <button
                           onClick={(e) => { e.stopPropagation(); setMenuOpenId(null); handleDelete(e, thread.id); }}
                           style={{

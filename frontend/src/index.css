@@ -24,6 +24,15 @@ html, body, #root {
   overflow: hidden;
 }
 
+.haven-italic-action {
+  color: rgba(255, 255, 255, 0.34) !important;
+  font-style: italic;
+}
+
+.haven-user-bubble .haven-italic-action {
+  color: rgba(28, 25, 23, 0.45) !important;
+}
+
 textarea { resize: none !important; }
 html, body { overscroll-behavior: none; }
 

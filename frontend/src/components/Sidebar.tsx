@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import type { Thread } from '../lib/types';
 import { getThreads, createThread, deleteThread } from '../lib/api';
 import { deleteWallpaper } from '../lib/wallpaper-store';
+import { parseServerDate } from '../lib/time';
 
 interface SidebarProps {
   activeThreadId: string | null;
@@ -14,7 +15,7 @@ interface SidebarProps {
 
 function formatTime(dateStr: string | null): string {
   if (!dateStr) return '';
-  const date = new Date(dateStr);
+  const date = parseServerDate(dateStr);
   const now = new Date();
   const diff = Math.floor((now.getTime() - date.getTime()) / (1000 * 60 * 60 * 24));
   if (diff === 0) return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });

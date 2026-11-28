@@ -48,6 +48,12 @@ export default function Settings({ onImport, onBack }: SettingsProps) {
     openrouter: true, ollama: true, custom: true,
   });
 
+  // Proactive memory — global settings (the settings table isn't per-companion).
+  const [memoryEnabled, setMemoryEnabled] = useState(false);
+  const [extractEvery, setExtractEvery] = useState('10');
+  const [consolidateAt, setConsolidateAt] = useState('40');
+  const [memoryMsg, setMemoryMsg] = useState('');
+
   // Custom emoji & stickers
   const [customEmoji, setCustomEmoji] = useState<Array<{ id: number; name: string; url: string }>>([]);
   const [customStickers, setCustomStickers] = useState<Array<{ id: number; name: string; url: string }>>([]);
@@ -109,10 +115,11 @@ export default function Settings({ onImport, onBack }: SettingsProps) {
   const [clearingStorage, setClearingStorage] = useState(false);
 
   // Voice / TTS
-  const [ttsMode, setTtsMode] = useState<'browser' | 'elevenlabs'>(() => getTTSSettings().mode);
+  const [ttsMode, setTtsMode] = useState<'browser' | 'elevenlabs' | 'cove'>(() => getTTSSettings().mode);
   const [browserVoice, setBrowserVoice] = useState(() => getTTSSettings().browserVoice);
   const [elevenKey, setElevenKey] = useState(() => getTTSSettings().elevenLabsKey);
   const [elevenVoiceId, setElevenVoiceId] = useState(() => getTTSSettings().elevenLabsVoiceId);
+  const [coveUrl, setCoveUrl] = useState(() => getTTSSettings().coveUrl);
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
 
   useEffect(() => {
@@ -130,7 +137,7 @@ export default function Settings({ onImport, onBack }: SettingsProps) {
   const saveVoice = async () => {
     setVoiceSaving(true);
     try {
-      saveTTSSettings({ mode: ttsMode, browserVoice, elevenLabsKey: elevenKey, elevenLabsVoiceId: elevenVoiceId });
+      saveTTSSettings({ mode: ttsMode, browserVoice, elevenLabsKey: elevenKey, elevenLabsVoiceId: elevenVoiceId, coveUrl });
       setVoiceMsg('Saved');
     } catch {
       setVoiceMsg('Error');
@@ -168,6 +175,11 @@ export default function Settings({ onImport, onBack }: SettingsProps) {
         ollama: (s as any).ollama_enabled !== 'false',
         custom: (s as any).custom_enabled !== 'false',
       });
+      // Proactive memory (global, not per-companion — the settings table has
+      // no companion scope). Defaults mirror the worker's own fallbacks.
+      setMemoryEnabled((s as any).proactive_memory_enabled === 'true');
+      setExtractEvery((s as any).memory_extract_every || '10');
+      setConsolidateAt((s as any).memory_consolidate_at || '40');
     }).catch((e) => console.warn('[settings] getSettings failed', e));
   };
 
@@ -576,6 +588,81 @@ export default function Settings({ onImport, onBack }: SettingsProps) {
           marginTop: '20px', paddingTop: '16px',
           borderTop: '1px solid var(--haven-border)',
         }}>
+          <h4 style={{ fontSize: '13px', fontWeight: 600, color: 'var(--haven-text)', marginBottom: '12px' }}>Proactive Memory</h4>
+          <p style={{ fontSize: '11px', color: 'var(--haven-text-muted)', marginBottom: '10px', lineHeight: '1.5' }}>
+            Automatically saves things worth remembering as you chat, and periodically folds them
+            into long-term memory. Turning it off stops new memories being extracted from
+            conversations. <strong>These settings apply to every companion</strong> — Haven stores
+            them globally. To exempt a single conversation instead, mark that thread private.
+          </p>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', marginBottom: '10px' }}>
+            <button
+              onClick={async () => {
+                const next = !memoryEnabled;
+                setMemoryEnabled(next);
+                try {
+                  await updateSettings({ proactive_memory_enabled: next ? 'true' : 'false' });
+                } catch {
+                  setMemoryEnabled(!next);
+                }
+              }}
+              title={memoryEnabled ? 'Click to disable proactive memory' : 'Click to enable proactive memory'}
+              style={{
+                display: 'inline-flex', alignItems: 'center', gap: '5px',
+                fontSize: '11px',
+                color: memoryEnabled ? '#4ade80' : 'var(--haven-text-muted)',
+                background: memoryEnabled ? '#16a34a15' : 'var(--haven-card)',
+                borderRadius: '6px', padding: '3px 8px', border: 'none', cursor: 'pointer',
+                opacity: memoryEnabled ? 1 : 0.6,
+              }}
+            >
+              <span style={{
+                width: '6px', height: '6px', borderRadius: '50%',
+                background: memoryEnabled ? '#4ade80' : 'var(--haven-text-muted)', flexShrink: 0,
+              }} />
+              {memoryEnabled ? 'Enabled' : 'Disabled'}
+            </button>
+            {memoryMsg && (
+              <span style={{ fontSize: '11px', color: 'var(--haven-text-muted)' }}>{memoryMsg}</span>
+            )}
+          </div>
+          <div style={{ display: 'flex', gap: '10px', marginBottom: '20px' }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <label style={labelStyle}>Extract every (messages)</label>
+              <input
+                type="number" min="1" inputMode="numeric"
+                value={extractEvery}
+                onChange={e => setExtractEvery(e.target.value)}
+                onBlur={async () => {
+                  const v = String(Math.max(1, parseInt(extractEvery, 10) || 10));
+                  setExtractEvery(v);
+                  try {
+                    await updateSettings({ memory_extract_every: v });
+                    setMemoryMsg('Saved'); setTimeout(() => setMemoryMsg(''), 2000);
+                  } catch { setMemoryMsg('Error'); setTimeout(() => setMemoryMsg(''), 2000); }
+                }}
+                style={inputStyle}
+              />
+            </div>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <label style={labelStyle}>Consolidate at (memories)</label>
+              <input
+                type="number" min="1" inputMode="numeric"
+                value={consolidateAt}
+                onChange={e => setConsolidateAt(e.target.value)}
+                onBlur={async () => {
+                  const v = String(Math.max(1, parseInt(consolidateAt, 10) || 40));
+                  setConsolidateAt(v);
+                  try {
+                    await updateSettings({ memory_consolidate_at: v });
+                    setMemoryMsg('Saved'); setTimeout(() => setMemoryMsg(''), 2000);
+                  } catch { setMemoryMsg('Error'); setTimeout(() => setMemoryMsg(''), 2000); }
+                }}
+                style={inputStyle}
+              />
+            </div>
+          </div>
+
           <h4 style={{ fontSize: '13px', fontWeight: 600, color: 'var(--haven-text)', marginBottom: '12px' }}>Memories</h4>
           <Suspense fallback={<div style={{ fontSize: '12px', color: 'var(--haven-text-muted)' }}>Loading...</div>}>
             <MemoriesPanel />
@@ -914,8 +1001,33 @@ export default function Settings({ onImport, onBack }: SettingsProps) {
                 border: `1px solid ${ttsMode === 'elevenlabs' ? 'var(--haven-accent)' : 'var(--haven-border)'}`,
               }}
             >ElevenLabs</button>
+            <button
+              onClick={() => { setTtsMode('cove'); saveTTSSettings({ mode: 'cove' }); }}
+              style={{
+                flex: 1, padding: '8px', borderRadius: '8px', fontSize: '12px', cursor: 'pointer',
+                background: ttsMode === 'cove' ? 'var(--haven-accent)' : 'var(--haven-card)',
+                color: ttsMode === 'cove' ? 'white' : 'var(--haven-text-secondary)',
+                border: `1px solid ${ttsMode === 'cove' ? 'var(--haven-accent)' : 'var(--haven-border)'}`,
+              }}
+            >Cove</button>
           </div>
         </div>
+
+        {ttsMode === 'cove' && (
+          <div style={{ marginBottom: '12px' }}>
+            <label style={labelStyle}>Cove server URL</label>
+            <input
+              type="text"
+              value={coveUrl}
+              onChange={(e) => { setCoveUrl(e.target.value); saveTTSSettings({ coveUrl: e.target.value }); }}
+              placeholder="http://192.168.1.50:8440"
+              style={{ ...inputStyle, fontSize: '12px' }}
+            />
+            <p style={{ fontSize: '10px', color: 'var(--haven-text-secondary)', marginTop: '4px' }}>
+              Your local Cove server, reached over your private network or tailnet.
+            </p>
+          </div>
+        )}
 
         {ttsMode === 'browser' && (
           <div style={{ marginBottom: '12px' }}>

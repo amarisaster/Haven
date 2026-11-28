@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import type { Message, ToolCallRecord, StreamEvent } from '../lib/types';
 import type { ModelInfo } from '../lib/types';
-import { getMessages, sendChat, getCompanionStatus, getUserStatus, deleteMessage, reactMessage, pushPreference, getModels, activeCompanionId, getCodexRunContext, persistCodexMessage, uploadFile, setThreadEphemeral, getThreadContext, compactThread, branchThread, type ThreadContext } from '../lib/api';
+import { getMessages, sendChat, getCompanionStatus, getUserStatus, deleteMessage, reactMessage, pushPreference, getModels, activeCompanionId, getCodexRunContext, persistCodexMessage, uploadFile, setThreadEphemeral, getThreadContext, compactThread, type ThreadContext } from '../lib/api';
 import { sendChatCodex, setCodexProviderActive, subscribeCodexPresence } from '../lib/codex-ws';
 import { notifyCompanionMessage } from '../lib/notifications';
 import { getWallpaper as loadWallpaper, setWallpaper as saveWallpaper } from '../lib/wallpaper-store';
@@ -156,8 +156,8 @@ export default function ChatContainer({ threadId, onThreadCreated, companionName
   // Refresh context usage when the thread changes or a turn completes.
   const refreshCtx = useCallback(() => {
     if (!threadId) { setCtxInfo(null); return; }
-    getThreadContext(threadId).then(setCtxInfo).catch(() => {});
-  }, [threadId]);
+    getThreadContext(threadId, selectedProvider, selectedModel, webSearch).then(setCtxInfo).catch(() => {});
+  }, [threadId, selectedProvider, selectedModel, webSearch]);
   useEffect(() => { refreshCtx(); }, [refreshCtx, messages.length]);
 
   const handleCompact = useCallback(async () => {
@@ -457,17 +457,6 @@ export default function ChatContainer({ threadId, onThreadCreated, companionName
     }
   }, []);
 
-  const handleBranchMessage = useCallback(async (messageId: string) => {
-    if (!threadId || streamingContent !== null || messageId.startsWith('temp-') || messageId.startsWith('comp-')) return;
-    setError(null);
-    try {
-      const branched = await branchThread(threadId, messageId);
-      onThreadCreated(branched.id);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not branch this conversation');
-    }
-  }, [threadId, streamingContent, onThreadCreated]);
-
   const handleRevertFile = useCallback(async (file: string) => {
     if (!threadId || streamingContent !== null) return;
     setError(null);
@@ -616,16 +605,18 @@ export default function ChatContainer({ threadId, onThreadCreated, companionName
       {/* Slim model bar */}
       {(() => {
         const currentModel = models.find(m => m.id === selectedModel && m.provider === selectedProvider);
-        const ctxMax = currentModel?.context_length || 128000;
+        const ctxMax = ctxInfo?.context_length || currentModel?.context_length || 128000;
         // What the model actually receives — NOT the whole archive. Falls back
         // to a local estimate only until the server figures respond.
         const est = ctxInfo
           ? ctxInfo.window_tokens
           : messages.reduce((sum, m) => sum + Math.ceil(m.content.length / 4), 0);
-        const pct = ctxMax > 0 ? est / ctxMax : 0;
+        const promptBudget = ctxInfo?.prompt_budget_tokens || Math.floor(ctxMax * 0.8);
+        const pct = promptBudget > 0 ? est / promptBudget : 0;
         const tokenColor = pct > 0.8 ? '#f87171' : pct > 0.5 ? '#facc15' : 'var(--haven-text-muted)';
         const tokenLabel = est < 1000 ? `~${est}` : `~${(est / 1000).toFixed(1)}k`;
         const maxLabel = ctxMax >= 1000000 ? `${(ctxMax / 1000000).toFixed(1)}M` : `${Math.round(ctxMax / 1000)}k`;
+        const fallbackContext = (ctxInfo?.context_length_source || (currentModel?.context_length ? 'provider_catalog' : 'server_fallback')) === 'server_fallback';
         // Past half the window, offer compaction rather than waiting for the
         // silent truncation at the top end. Never acts on its own.
         const suggestCompact = pct > 0.5;
@@ -758,8 +749,15 @@ export default function ChatContainer({ threadId, onThreadCreated, companionName
             <span
               onClick={suggestCompact ? handleCompact : undefined}
               title={ctxInfo
-                ? `Sent to ${companionName}: ~${ctxInfo.window_tokens.toLocaleString()} tokens (${ctxInfo.window_messages} messages)\n`
-                  + `Whole thread: ~${ctxInfo.archive_tokens.toLocaleString()} tokens (${ctxInfo.archive_messages} messages)\n`
+                ? `Estimated prompt for ${companionName}: ~${ctxInfo.window_tokens.toLocaleString()} tokens (${ctxInfo.window_messages} messages)\n`
+                  + `${ctxInfo.archive_truncated ? 'Newest archive sample' : 'Whole thread'}: ~${ctxInfo.archive_tokens.toLocaleString()} tokens (${ctxInfo.archive_messages.toLocaleString()}${ctxInfo.archive_truncated ? '+' : ''} messages)\n`
+                  + `Model context: ${ctxMax.toLocaleString()} tokens${fallbackContext ? ' (conservative fallback; provider did not advertise a size)' : ''}\n`
+                  + (ctxInfo.reserved_tokens !== undefined
+                    ? `Haven reserves ${ctxInfo.reserved_tokens.toLocaleString()} tokens for tools, reasoning, and the reply.\n`
+                    : '')
+                  + (ctxInfo.estimated
+                    ? `Estimate includes system prompt, temporal context, model additions, summary, and tool schemas. Provider tokenization may differ.\n`
+                    : '')
                   + (ctxInfo.compacted ? `${ctxInfo.compacted_messages} older messages folded into memory\n` : '')
                   + (suggestCompact ? '\nTap to compact.' : '')
                 : undefined}
@@ -770,7 +768,7 @@ export default function ChatContainer({ threadId, onThreadCreated, companionName
               }}
             >
               {ctxInfo?.compacted && <span title="This thread has been compacted">🗜</span>}
-              {compacting ? 'compacting…' : `${tokenLabel}/${maxLabel}`}
+              {compacting ? 'compacting…' : `${tokenLabel}/${maxLabel}${fallbackContext ? '*' : ''}`}
             </span>
           </div>
         );
@@ -815,7 +813,6 @@ export default function ChatContainer({ threadId, onThreadCreated, companionName
         onReactMessage={handleReactMessage}
         onDeleteMessage={handleDeleteMessage}
         onRegenerateMessage={handleRegenerateMessage}
-        onBranchMessage={handleBranchMessage}
         onRevertFile={handleRevertFile}
       />
 

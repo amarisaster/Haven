@@ -64,6 +64,9 @@ function readStoredView(): View {
 export default function App() {
   const [view, setView] = useState<View>(() => readStoredView());
   const [activeThreadId, setActiveThreadId] = useState<string | null>(() => localStorage.getItem(LS_THREAD));
+  // Persisted "private" flag of the open thread, handed down from the list so
+  // the chat header pill starts correct without an extra fetch.
+  const [activeThreadEphemeral, setActiveThreadEphemeral] = useState<number | undefined>(undefined);
   const [companionName, setCompanionName] = useState('');
   const [companionAvatar, setCompanionAvatar] = useState('');
   const [needsSetup, setNeedsSetup] = useState(false);
@@ -112,14 +115,18 @@ export default function App() {
     return () => window.removeEventListener('popstate', onPop);
   }, [view]);
 
-  const openThread = useCallback((id: string) => {
+  const openThread = useCallback((id: string, ephemeral?: number) => {
     setActiveThreadId(id);
+    // Carry the thread's persisted "private" flag so the chat header pill
+    // starts in the right state without a second fetch.
+    setActiveThreadEphemeral(ephemeral);
     setView('chat');
     window.history.pushState({ view: 'chat' }, '');
   }, []);
 
   const openNewThread = useCallback(() => {
     setActiveThreadId(null);
+    setActiveThreadEphemeral(undefined);
     setView('chat');
     window.history.pushState({ view: 'chat' }, '');
   }, []);
@@ -236,6 +243,7 @@ export default function App() {
           companionName={companionName}
           companionAvatar={companionAvatar}
           onBack={goBack}
+          threadEphemeral={activeThreadEphemeral}
         />
       )}
 

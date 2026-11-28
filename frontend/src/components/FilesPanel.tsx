@@ -1,5 +1,6 @@
 import { useEffect, useState, useRef } from 'react';
 import type { CompanionFile } from '../lib/types';
+import { parseServerDate } from '../lib/time';
 import {
   listCompanionFiles, uploadCompanionFile, deleteCompanionFile,
 } from '../lib/api';
@@ -17,7 +18,7 @@ function formatBytes(bytes: number | null): string {
 }
 
 function formatWhen(dateStr: string): string {
-  const d = new Date(dateStr);
+  const d = parseServerDate(dateStr);
   const now = new Date();
   const diffMs = now.getTime() - d.getTime();
   const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
