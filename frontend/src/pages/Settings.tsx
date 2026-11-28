@@ -14,6 +14,7 @@ import {
   pushPreference, removePreference,
 } from '../lib/api';
 import { getTTSSettings, saveTTSSettings, getBrowserVoices } from '../lib/tts';
+import { wallpaperRepository } from '../lib/wallpaper-store';
 import WallpaperPicker from '../components/WallpaperPicker';
 const FilesPanel = lazy(() => import('../components/FilesPanel'));
 const MemoriesPanel = lazy(() => import('../components/MemoriesPanel'));
@@ -99,7 +100,7 @@ export default function Settings({ onImport, onBack }: SettingsProps) {
     const saved = localStorage.getItem('haven-font-size');
     return saved ? parseInt(saved, 10) : 15;
   });
-  const [wallpaper, setWallpaper] = useState(() => localStorage.getItem('haven-wallpaper') || '');
+  const [wallpaper, setWallpaper] = useState('');
   const [showWallpaper, setShowWallpaper] = useState(false);
   const [fontFamily, setFontFamily] = useState(() => localStorage.getItem('haven-font-family') || 'System');
   const [textColor, setTextColor] = useState(() => localStorage.getItem('haven-text-color') || '');
@@ -131,6 +132,13 @@ export default function Settings({ onImport, onBack }: SettingsProps) {
       return () => { try { speechSynthesis.removeEventListener('voiceschanged', loadVoices); } catch {} };
     } catch {}
   }, []);
+
+  useEffect(() => {
+    let current = true;
+    wallpaperRepository.getForCompanion(compId)
+      .then((value) => { if (current) setWallpaper(value); });
+    return () => { current = false; };
+  }, [compId]);
 
   const [voiceSaving, setVoiceSaving] = useState(false);
   const [voiceMsg, setVoiceMsg] = useState('');
@@ -309,7 +317,10 @@ export default function Settings({ onImport, onBack }: SettingsProps) {
 
   const handleWallpaperChange = (val: string) => {
     setWallpaper(val);
-    pushPreference('wallpaper', val);
+    // Canonical writes stay in the dedicated IndexedDB repository. The old
+    // `haven-wallpaper` / server `wallpaper` preference remains read-only so
+    // existing installs migrate without uploading new large data URLs.
+    void wallpaperRepository.setForCompanion(compId, val);
   };
 
   const sectionStyle: React.CSSProperties = {

@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import type { Thread } from '../lib/types';
-import { getThreads, deleteThread, renameThread, setThreadEphemeral } from '../lib/api';
-import { deleteWallpaper } from '../lib/wallpaper-store';
+import { getThreads, renameThread, setThreadEphemeral } from '../lib/api';
+import { deleteThreadPreservingCompanionWallpaper } from '../lib/thread-actions';
 import { parseServerDate } from '../lib/time';
 import AuthMedia from './AuthMedia';
 import CompanionSwitcher from './CompanionSwitcher';
@@ -64,8 +64,7 @@ export default function ThreadList({
   const handleDelete = async (e: React.MouseEvent, id: string) => {
     e.stopPropagation();
     if (!confirm('Delete this thread?')) return;
-    await deleteThread(id);
-    deleteWallpaper(`wp-${id}`).catch(() => {});
+    await deleteThreadPreservingCompanionWallpaper(id);
     loadThreads();
   };
 

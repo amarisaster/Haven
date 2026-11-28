@@ -4,7 +4,7 @@ import type { ModelInfo } from '../lib/types';
 import { getMessages, sendChat, getCompanionStatus, getUserStatus, deleteMessage, reactMessage, pushPreference, getModels, activeCompanionId, getCodexRunContext, persistCodexMessage, uploadFile, setThreadEphemeral, getThreadContext, compactThread, type ThreadContext } from '../lib/api';
 import { sendChatCodex, setCodexProviderActive, subscribeCodexPresence } from '../lib/codex-ws';
 import { notifyCompanionMessage } from '../lib/notifications';
-import { getWallpaper as loadWallpaper, setWallpaper as saveWallpaper } from '../lib/wallpaper-store';
+import { wallpaperRepository } from '../lib/wallpaper-store';
 import ChatMessages from './ChatMessages';
 import ChatInput from './ChatInput';
 import ModelSelector from './ModelSelector';
@@ -136,9 +136,15 @@ export default function ChatContainer({ threadId, onThreadCreated, companionName
 
   // Persist settings
   useEffect(() => { localStorage.setItem(LS_FONT, String(fontSize)); }, [fontSize]);
-  // Load wallpaper from IndexedDB — one wallpaper per companion
-  const wpKey = `wp-companion-${activeCompanionId()}`;
-  useEffect(() => { loadWallpaper(wpKey).then(setWallpaper); }, [wpKey, companionName]);
+  // Wallpaper is independently persisted per companion. The repository keeps
+  // the old Settings preference as a read-only recovery path.
+  const wallpaperCompanionId = activeCompanionId();
+  useEffect(() => {
+    let current = true;
+    wallpaperRepository.getForCompanion(wallpaperCompanionId)
+      .then((value) => { if (current) setWallpaper(value); });
+    return () => { current = false; };
+  }, [wallpaperCompanionId, companionName]);
   useEffect(() => { localStorage.setItem(LS_MODEL, selectedModel); }, [selectedModel]);
   useEffect(() => { localStorage.setItem(LS_PROVIDER, selectedProvider); }, [selectedProvider]);
   useEffect(() => {
@@ -853,7 +859,10 @@ export default function ChatContainer({ threadId, onThreadCreated, companionName
       {showWallpaper && (
         <WallpaperPicker
           current={wallpaper}
-          onSelect={(wp: string) => { setWallpaper(wp); saveWallpaper(wpKey, wp); }}
+          onSelect={(wp: string) => {
+            setWallpaper(wp);
+            void wallpaperRepository.setForCompanion(wallpaperCompanionId, wp);
+          }}
           onClose={() => setShowWallpaper(false)}
         />
       )}

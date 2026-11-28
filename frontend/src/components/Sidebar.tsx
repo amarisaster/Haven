@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import type { Thread } from '../lib/types';
-import { getThreads, createThread, deleteThread } from '../lib/api';
-import { deleteWallpaper } from '../lib/wallpaper-store';
+import { getThreads, createThread } from '../lib/api';
+import { deleteThreadPreservingCompanionWallpaper } from '../lib/thread-actions';
 import { parseServerDate } from '../lib/time';
 
 interface SidebarProps {
@@ -50,8 +50,7 @@ export default function Sidebar({ activeThreadId, onSelectThread, onNewThread, i
   const handleDelete = async (e: React.MouseEvent, id: string) => {
     e.stopPropagation();
     if (!confirm('Delete this thread?')) return;
-    await deleteThread(id);
-    deleteWallpaper(`wp-${id}`).catch(() => {});
+    await deleteThreadPreservingCompanionWallpaper(id);
     loadThreads();
   };
 
