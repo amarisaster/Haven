@@ -15,6 +15,7 @@ import {
 } from '../lib/api';
 import { getTTSSettings, saveTTSSettings, getBrowserVoices } from '../lib/tts';
 import { wallpaperRepository } from '../lib/wallpaper-store';
+import { readCanonicalUserName } from '../lib/user-name';
 import WallpaperPicker from '../components/WallpaperPicker';
 const FilesPanel = lazy(() => import('../components/FilesPanel'));
 const MemoriesPanel = lazy(() => import('../components/MemoriesPanel'));
@@ -24,7 +25,7 @@ interface SettingsProps {
   onBack?: () => void;
 }
 
-export default function Settings({ onImport, onBack }: SettingsProps) {
+export default function Settings({ onBack }: SettingsProps) {
   // Companion
   const [compName, setCompName] = useState('');
   const [compId, setCompId] = useState<number>(activeCompanionId());
@@ -40,13 +41,16 @@ export default function Settings({ onImport, onBack }: SettingsProps) {
   const [moonshotKey, setMoonshotKey] = useState('');
   const [moonshotSaving, setMoonshotSaving] = useState(false);
   const [moonshotMsg, setMoonshotMsg] = useState('');
+  const [nanogptKey, setNanogptKey] = useState('');
+  const [nanogptSaving, setNanogptSaving] = useState(false);
+  const [nanogptMsg, setNanogptMsg] = useState('');
   const [anthropicCache, setAnthropicCache] = useState<string>('false');
   const [connectedProviders, setConnectedProviders] = useState<string[]>([]);
   // Per-provider enabled toggles. Each entry is the ENABLED setting key on
   // the worker side (openrouter_enabled, ollama_enabled, custom_enabled).
   // "false" string = disabled; anything else = enabled (default).
   const [providerEnabled, setProviderEnabled] = useState<Record<string, boolean>>({
-    openrouter: true, ollama: true, custom: true,
+    openrouter: true, ollama: true, custom: true, nanogpt: true,
   });
 
   // Proactive memory — global settings (the settings table isn't per-companion).
@@ -95,22 +99,6 @@ export default function Settings({ onImport, onBack }: SettingsProps) {
   const [workerUrl, setWorkerUrl] = useState(() => localStorage.getItem('haven-api-url') || '');
   const [backendOpen, setBackendOpen] = useState(false);
 
-  // Chat
-  const [fontSize, setFontSize] = useState(() => {
-    const saved = localStorage.getItem('haven-font-size');
-    return saved ? parseInt(saved, 10) : 15;
-  });
-  const [wallpaper, setWallpaper] = useState('');
-  const [showWallpaper, setShowWallpaper] = useState(false);
-  const [fontFamily, setFontFamily] = useState(() => localStorage.getItem('haven-font-family') || 'System');
-  const [textColor, setTextColor] = useState(() => localStorage.getItem('haven-text-color') || '');
-
-  // User status
-  const [userStatusText, setUserStatusText] = useState('');
-  const [userPresence, setUserPresence] = useState('online');
-  const [statusSaving, setStatusSaving] = useState(false);
-  const [statusMsg, setStatusMsg] = useState('');
-
   // Storage
   const [storage, setStorage] = useState<{ chat: { count: number; bytes: number }; project: { count: number; bytes: number } } | null>(null);
   const [clearingStorage, setClearingStorage] = useState(false);
@@ -133,12 +121,6 @@ export default function Settings({ onImport, onBack }: SettingsProps) {
     } catch {}
   }, []);
 
-  useEffect(() => {
-    let current = true;
-    wallpaperRepository.getForCompanion(compId)
-      .then((value) => { if (current) setWallpaper(value); });
-    return () => { current = false; };
-  }, [compId]);
 
   const [voiceSaving, setVoiceSaving] = useState(false);
   const [voiceMsg, setVoiceMsg] = useState('');
@@ -172,6 +154,7 @@ export default function Settings({ onImport, onBack }: SettingsProps) {
       if (s.xai_key) connected.push('xAI');
       if (s.huggingface_key) connected.push('Hugging Face');
       if (s.moonshot_key) { connected.push('Moonshot'); setMoonshotKey(s.moonshot_key); }
+      if (s.nanogpt_key) { connected.push('NanoGPT'); setNanogptKey(s.nanogpt_key); }
       const ac = (s as any).anthropic_cache;
       setAnthropicCache(ac === 'true' ? '5min' : ac === '5min' || ac === '1h' ? ac : 'false');
       if (s.custom_key && !s.anthropic_key && !s.openai_key && !s.groq_key && !s.xai_key && !s.huggingface_key) {
@@ -182,6 +165,7 @@ export default function Settings({ onImport, onBack }: SettingsProps) {
         openrouter: (s as any).openrouter_enabled !== 'false',
         ollama: (s as any).ollama_enabled !== 'false',
         custom: (s as any).custom_enabled !== 'false',
+        nanogpt: s.nanogpt_enabled !== 'false',
       });
       // Proactive memory (global, not per-companion — the settings table has
       // no companion scope). Defaults mirror the worker's own fallbacks.
@@ -202,25 +186,9 @@ export default function Settings({ onImport, onBack }: SettingsProps) {
 
     loadIdentities();
 
-    getUserStatus().then((s) => {
-      setUserStatusText(s.custom_status || '');
-      setUserPresence(s.presence || 'online');
-    }).catch((e) => console.warn('[settings] getUserStatus failed', e));
-
     getStorageUsage().then(setStorage).catch(() => {});
     loadCustomMedia();
   }, []);
-
-  const saveUserStatus = async () => {
-    setStatusSaving(true);
-    setStatusMsg('');
-    try {
-      await setUserStatus({ custom_status: userStatusText, presence: userPresence });
-      setStatusMsg('Saved');
-      setTimeout(() => setStatusMsg(''), 2000);
-    } catch { setStatusMsg('Error'); }
-    setStatusSaving(false);
-  };
 
   const loadIdentities = () => {
     setIdLoading(true);
@@ -297,6 +265,19 @@ export default function Settings({ onImport, onBack }: SettingsProps) {
     setMoonshotSaving(false);
   };
 
+  const saveNanogpt = async () => {
+    setNanogptSaving(true);
+    setNanogptMsg('');
+    try {
+      const key = nanogptKey.trim();
+      await updateSettings({ nanogpt_key: key, provider: 'nanogpt' });
+      refreshProviders();
+      setNanogptMsg('Saved');
+      setTimeout(() => setNanogptMsg(''), 2000);
+    } catch { setNanogptMsg('Error'); }
+    setNanogptSaving(false);
+  };
+
   const handleAddIdentity = async () => {
     if (!newContent.trim()) return;
     await addIdentity({ content: newContent.trim(), identity_type: newType, priority: 0 });
@@ -310,41 +291,20 @@ export default function Settings({ onImport, onBack }: SettingsProps) {
     loadIdentities();
   };
 
-  const handleFontChange = (val: number) => {
-    setFontSize(val);
-    pushPreference('font-size', String(val));
-  };
-
-  const handleWallpaperChange = (val: string) => {
-    setWallpaper(val);
-    // Canonical writes stay in the dedicated IndexedDB repository. The old
-    // `haven-wallpaper` / server `wallpaper` preference remains read-only so
-    // existing installs migrate without uploading new large data URLs.
-    void wallpaperRepository.setForCompanion(compId, val);
-  };
-
-  const sectionStyle: React.CSSProperties = {
-    background: 'var(--haven-surface)',
-    border: '1px solid var(--haven-border)',
-    borderRadius: '12px',
-    padding: '20px',
-    marginBottom: '16px',
-  };
+  // Shared sections still accept a style object for the chat tools sheets, but
+  // the Settings page's visual treatment is owned by its scoped CSS classes.
+  const sectionStyle: React.CSSProperties = {};
 
   const labelStyle: React.CSSProperties = {
-    fontSize: '12px', color: 'var(--haven-text-secondary)', marginBottom: '6px', display: 'block',
+    fontSize: '12px', color: 'var(--haven-color-text-secondary)', marginBottom: '6px', display: 'block',
   };
 
   const inputStyle: React.CSSProperties = {
-    width: '100%', padding: '10px 12px', borderRadius: '8px',
-    background: 'var(--haven-card)', border: '1px solid var(--haven-border)',
-    color: 'var(--haven-text)', fontSize: '14px', outline: 'none',
+    width: '100%', fontSize: '14px',
   };
 
   const btnStyle: React.CSSProperties = {
-    padding: '8px 20px', borderRadius: '8px', border: 'none',
-    background: 'var(--haven-accent)', color: 'white', fontSize: '13px',
-    fontWeight: 600, cursor: 'pointer',
+    fontSize: '13px', fontWeight: 600, cursor: 'pointer',
   };
 
   const typeLabels: Record<string, string> = {
@@ -360,44 +320,32 @@ export default function Settings({ onImport, onBack }: SettingsProps) {
   const typeBadge = (type: string) => (
     <span style={{
       fontSize: '10px', fontWeight: 600, textTransform: 'uppercase',
-      background: 'var(--haven-card)', color: 'var(--haven-accent)',
+      background: 'var(--haven-color-surface-raised)', color: 'var(--haven-color-accent)',
       borderRadius: '4px', padding: '2px 6px', marginLeft: '6px',
-      border: '1px solid var(--haven-border)',
+      border: '1px solid var(--haven-color-border)',
     }}>{typeLabels[type] || type}</span>
   );
 
   return (
-    <div className="hide-scrollbar" style={{
-      height: '100%', overflowY: 'scroll', padding: '20px',
-      maxWidth: '600px', margin: '0 auto',
-      WebkitOverflowScrolling: 'touch' as any, touchAction: 'pan-y',
-    }}>
-      {/* Back link */}
-      <div style={{ marginBottom: '20px' }}>
-        <button
-          onClick={onBack || (() => window.history.back())}
-          style={{ background: 'none', border: 'none', color: 'var(--haven-text-muted)', cursor: 'pointer', fontSize: '13px', padding: 0 }}
-        >
-          ← Back to chat
-        </button>
-      </div>
-
-      <h1 style={{ fontSize: '22px', fontWeight: 700, color: 'var(--haven-text)', marginBottom: '20px' }}>Settings</h1>
+    <div className="haven-settings hide-scrollbar">
+      <header className="haven-settings__header">
+        <h1 className="haven-settings__title">Settings</h1>
+      </header>
 
       {/* Backend URL — collapsible */}
-      <div style={sectionStyle}>
+      <div className="haven-settings__card" style={sectionStyle}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <h3 style={{ fontSize: '15px', fontWeight: 600, color: 'var(--haven-text)', margin: 0 }}>Backend</h3>
+          <h3 style={{ fontFamily: "Georgia, 'Times New Roman', serif", fontSize: '15px', fontWeight: 600, color: 'var(--haven-color-text)', margin: 0 }}>Backend</h3>
           <button
             onClick={() => setBackendOpen(!backendOpen)}
-            style={{ background: 'none', border: 'none', color: 'var(--haven-text-muted)', cursor: 'pointer', fontSize: '12px' }}
+            style={{ background: 'none', border: 'none', color: 'var(--haven-color-text-muted)', cursor: 'pointer', fontSize: '12px' }}
           >
             {backendOpen ? 'Collapse' : 'Expand'}
           </button>
         </div>
         {backendOpen && (
           <>
-            <p style={{ fontSize: '11px', color: 'var(--haven-text-muted)', marginTop: '8px', marginBottom: '12px' }}>
+            <p style={{ fontSize: '11px', color: 'var(--haven-color-text-muted)', marginTop: '8px', marginBottom: '12px' }}>
               Your Haven Worker URL. Leave empty if using the same origin.
             </p>
             <div style={{ display: 'flex', gap: '8px' }}>
@@ -431,106 +379,9 @@ export default function Settings({ onImport, onBack }: SettingsProps) {
       {/* Codex bridge */}
       <CodexBridgeSection sectionStyle={sectionStyle} btnStyle={btnStyle} />
 
-      {/* Token Usage & Cost */}
-      <UsageSection sectionStyle={sectionStyle} btnStyle={btnStyle} inputStyle={inputStyle} labelStyle={labelStyle} />
-
-      {/* Your Profile & Status */}
-      <div style={sectionStyle}>
-        <h3 style={{ fontSize: '15px', fontWeight: 600, color: 'var(--haven-text)', marginBottom: '12px' }}>You</h3>
-        <div style={{ marginBottom: '12px' }}>
-          <label style={labelStyle}>Display Name</label>
-          <input
-            type="text"
-            placeholder="Your name"
-            defaultValue={localStorage.getItem('haven-user-name') || ''}
-            onBlur={(e) => {
-              const val = e.target.value.trim();
-              if (val) pushPreference('user-name', val);
-              else removePreference('user-name');
-            }}
-            style={inputStyle}
-          />
-        </div>
-        <div style={{ marginBottom: '12px' }}>
-          <label style={labelStyle}>Avatar</label>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-            <label style={{ cursor: 'pointer' }}>
-              {localStorage.getItem('haven-user-avatar') ? (
-                <img src={localStorage.getItem('haven-user-avatar')!} alt="" style={{ width: '48px', height: '48px', borderRadius: '50%', objectFit: 'cover' }} />
-              ) : (
-                <div style={{
-                  width: '48px', height: '48px', borderRadius: '50%',
-                  background: 'var(--haven-card)', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  color: 'var(--haven-text-muted)', fontSize: '20px',
-                }}>+</div>
-              )}
-              <input type="file" accept="image/*" style={{ display: 'none' }} onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (!file) return;
-                const reader = new FileReader();
-                reader.onload = () => {
-                  pushPreference('user-avatar', reader.result as string);
-                  window.location.reload();
-                };
-                reader.readAsDataURL(file);
-              }} />
-            </label>
-            <span style={{ fontSize: '11px', color: 'var(--haven-text-muted)' }}>Tap to upload</span>
-            {localStorage.getItem('haven-user-avatar') && (
-              <button
-                onClick={() => { removePreference('user-avatar'); window.location.reload(); }}
-                style={{ fontSize: '11px', color: '#f87171', background: 'transparent', border: 'none', cursor: 'pointer' }}
-              >Remove</button>
-            )}
-          </div>
-        </div>
-        <div style={{ marginBottom: '12px' }}>
-          <label style={labelStyle}>Status</label>
-          <input
-            type="text"
-            placeholder="What's on your mind?"
-            value={userStatusText}
-            onChange={(e) => setUserStatusText(e.target.value)}
-            style={inputStyle}
-          />
-        </div>
-        <div style={{ marginBottom: '12px' }}>
-          <label style={labelStyle}>Presence</label>
-          <div style={{ display: 'flex', gap: '6px' }}>
-            {[
-              { label: 'Online', value: 'online', color: '#4ade80' },
-              { label: 'Idle', value: 'idle', color: '#facc15' },
-              { label: 'DND', value: 'dnd', color: '#f87171' },
-              { label: 'Offline', value: 'offline', color: '#6b7280' },
-            ].map((p) => (
-              <button
-                key={p.value}
-                onClick={() => setUserPresence(p.value)}
-                style={{
-                  flex: 1, padding: '6px', borderRadius: '8px', fontSize: '11px', cursor: 'pointer',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px',
-                  background: userPresence === p.value ? 'var(--haven-card)' : 'transparent',
-                  color: userPresence === p.value ? 'var(--haven-text)' : 'var(--haven-text-muted)',
-                  border: `1px solid ${userPresence === p.value ? p.color : 'var(--haven-border)'}`,
-                }}
-              >
-                <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: p.color }} />
-                {p.label}
-              </button>
-            ))}
-          </div>
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-          <button onClick={saveUserStatus} disabled={statusSaving} style={btnStyle}>
-            {statusSaving ? 'Saving...' : 'Save'}
-          </button>
-          {statusMsg && <span style={{ fontSize: '12px', color: statusMsg === 'Saved' ? '#4ade80' : '#f87171' }}>{statusMsg}</span>}
-        </div>
-      </div>
-
       {/* Companion */}
-      <div style={sectionStyle}>
-        <h3 style={{ fontSize: '15px', fontWeight: 600, color: 'var(--haven-text)', marginBottom: '16px' }}>Companion</h3>
+      <div className="haven-settings__card" style={sectionStyle}>
+        <h3 style={{ fontFamily: "Georgia, 'Times New Roman', serif", fontSize: '15px', fontWeight: 600, color: 'var(--haven-color-text)', marginBottom: '16px' }}>Companion</h3>
         <div style={{ marginBottom: '12px' }}>
           <label style={labelStyle}>Name</label>
           <input type="text" value={compName} onChange={(e) => setCompName(e.target.value)} style={inputStyle} />
@@ -539,12 +390,12 @@ export default function Settings({ onImport, onBack }: SettingsProps) {
           <label style={labelStyle}>Avatar</label>
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
             {avatarUrl && (
-              <AuthMedia url={avatarUrl} type="img" alt="avatar" style={{ width: '48px', height: '48px', borderRadius: '50%', objectFit: 'cover', border: '2px solid var(--haven-border)' }} />
+              <AuthMedia url={avatarUrl} type="img" alt="avatar" style={{ width: '48px', height: '48px', borderRadius: '50%', objectFit: 'cover', border: '2px solid var(--haven-color-border)' }} />
             )}
             <label style={{
               flex: 1, padding: '10px', borderRadius: '8px', textAlign: 'center',
-              background: 'var(--haven-card)', border: '1px solid var(--haven-border)',
-              color: 'var(--haven-text-secondary)', fontSize: '13px', cursor: 'pointer',
+              background: 'var(--haven-color-surface-raised)', border: '1px solid var(--haven-color-border)',
+              color: 'var(--haven-color-text-secondary)', fontSize: '13px', cursor: 'pointer',
             }}>
               Upload Image
               <input type="file" accept="image/*" className="hidden" onChange={async (e) => {
@@ -571,8 +422,8 @@ export default function Settings({ onImport, onBack }: SettingsProps) {
             style={{
               ...btnStyle,
               background: 'transparent',
-              border: '1px solid var(--haven-border)',
-              color: 'var(--haven-text-secondary)',
+              border: '1px solid var(--haven-color-border)',
+              color: 'var(--haven-color-text-secondary)',
               cursor: 'pointer',
             }}
           >
@@ -585,10 +436,10 @@ export default function Settings({ onImport, onBack }: SettingsProps) {
             injected into this companion's system prompt on every chat. */}
         <div style={{
           marginTop: '20px', paddingTop: '16px',
-          borderTop: '1px solid var(--haven-border)',
+          borderTop: '1px solid var(--haven-color-border)',
         }}>
-          <h4 style={{ fontSize: '13px', fontWeight: 600, color: 'var(--haven-text)', marginBottom: '12px' }}>Project Files</h4>
-          <Suspense fallback={<div style={{ fontSize: '12px', color: 'var(--haven-text-muted)' }}>Loading...</div>}>
+          <h4 style={{ fontSize: '13px', fontWeight: 600, color: 'var(--haven-color-text)', marginBottom: '12px' }}>Project Files</h4>
+          <Suspense fallback={<div style={{ fontSize: '12px', color: 'var(--haven-color-text-muted)' }}>Loading...</div>}>
             <FilesPanel companionId={compId} />
           </Suspense>
         </div>
@@ -597,10 +448,10 @@ export default function Settings({ onImport, onBack }: SettingsProps) {
             added here or auto-saved during chat. */}
         <div style={{
           marginTop: '20px', paddingTop: '16px',
-          borderTop: '1px solid var(--haven-border)',
+          borderTop: '1px solid var(--haven-color-border)',
         }}>
-          <h4 style={{ fontSize: '13px', fontWeight: 600, color: 'var(--haven-text)', marginBottom: '12px' }}>Proactive Memory</h4>
-          <p style={{ fontSize: '11px', color: 'var(--haven-text-muted)', marginBottom: '10px', lineHeight: '1.5' }}>
+          <h4 style={{ fontSize: '13px', fontWeight: 600, color: 'var(--haven-color-text)', marginBottom: '12px' }}>Proactive Memory</h4>
+          <p style={{ fontSize: '11px', color: 'var(--haven-color-text-muted)', marginBottom: '10px', lineHeight: '1.5' }}>
             Automatically saves things worth remembering as you chat, and periodically folds them
             into long-term memory. Turning it off stops new memories being extracted from
             conversations. <strong>These settings apply to every companion</strong> — Haven stores
@@ -621,20 +472,20 @@ export default function Settings({ onImport, onBack }: SettingsProps) {
               style={{
                 display: 'inline-flex', alignItems: 'center', gap: '5px',
                 fontSize: '11px',
-                color: memoryEnabled ? '#4ade80' : 'var(--haven-text-muted)',
-                background: memoryEnabled ? '#16a34a15' : 'var(--haven-card)',
+                color: memoryEnabled ? '#4ade80' : 'var(--haven-color-text-muted)',
+                background: memoryEnabled ? '#16a34a15' : 'var(--haven-color-surface-raised)',
                 borderRadius: '6px', padding: '3px 8px', border: 'none', cursor: 'pointer',
                 opacity: memoryEnabled ? 1 : 0.6,
               }}
             >
               <span style={{
                 width: '6px', height: '6px', borderRadius: '50%',
-                background: memoryEnabled ? '#4ade80' : 'var(--haven-text-muted)', flexShrink: 0,
+                background: memoryEnabled ? '#4ade80' : 'var(--haven-color-text-muted)', flexShrink: 0,
               }} />
               {memoryEnabled ? 'Enabled' : 'Disabled'}
             </button>
             {memoryMsg && (
-              <span style={{ fontSize: '11px', color: 'var(--haven-text-muted)' }}>{memoryMsg}</span>
+              <span style={{ fontSize: '11px', color: 'var(--haven-color-text-muted)' }}>{memoryMsg}</span>
             )}
           </div>
           <div style={{ display: 'flex', gap: '10px', marginBottom: '20px' }}>
@@ -674,8 +525,8 @@ export default function Settings({ onImport, onBack }: SettingsProps) {
             </div>
           </div>
 
-          <h4 style={{ fontSize: '13px', fontWeight: 600, color: 'var(--haven-text)', marginBottom: '12px' }}>Memories</h4>
-          <Suspense fallback={<div style={{ fontSize: '12px', color: 'var(--haven-text-muted)' }}>Loading...</div>}>
+          <h4 style={{ fontSize: '13px', fontWeight: 600, color: 'var(--haven-color-text)', marginBottom: '12px' }}>Memories</h4>
+          <Suspense fallback={<div style={{ fontSize: '12px', color: 'var(--haven-color-text-muted)' }}>Loading...</div>}>
             <MemoriesPanel />
           </Suspense>
         </div>
@@ -687,9 +538,9 @@ export default function Settings({ onImport, onBack }: SettingsProps) {
         {compId > 1 && (
           <div style={{
             marginTop: '20px', paddingTop: '16px',
-            borderTop: '1px solid var(--haven-border)',
+            borderTop: '1px solid var(--haven-color-border)',
           }}>
-            <p style={{ fontSize: '11px', color: 'var(--haven-text-muted)', marginBottom: '8px' }}>
+            <p style={{ fontSize: '11px', color: 'var(--haven-color-text-muted)', marginBottom: '8px' }}>
               Archiving hides this companion from the grid and switcher without deleting anything. Their threads, identity, and memories are preserved — you can restore them later.
             </p>
             <button
@@ -725,8 +576,8 @@ export default function Settings({ onImport, onBack }: SettingsProps) {
       </div>
 
       {/* API Key */}
-      <div style={sectionStyle}>
-        <h3 style={{ fontSize: '15px', fontWeight: 600, color: 'var(--haven-text)', marginBottom: '8px' }}>Connect</h3>
+      <div className="haven-settings__card" style={sectionStyle}>
+        <h3 style={{ fontFamily: "Georgia, 'Times New Roman', serif", fontSize: '15px', fontWeight: 600, color: 'var(--haven-color-text)', marginBottom: '8px' }}>Connect</h3>
         {connectedProviders.length > 0 && (
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '12px' }}>
             {connectedProviders.map(p => {
@@ -735,11 +586,12 @@ export default function Settings({ onImport, onBack }: SettingsProps) {
               // shares the `custom_enabled` flag since it's one stored key.
               const toggleKey =
                 p === 'OpenRouter' ? 'openrouter' :
-                p === 'Ollama' ? 'ollama' : 'custom';
+                p === 'Ollama' ? 'ollama' :
+                p === 'NanoGPT' ? 'nanogpt' : 'custom';
               const enabled = providerEnabled[toggleKey];
-              const dot = enabled ? '#4ade80' : 'var(--haven-text-muted)';
-              const bg = enabled ? '#16a34a15' : 'var(--haven-card)';
-              const textColor = enabled ? '#4ade80' : 'var(--haven-text-muted)';
+              const dot = enabled ? '#4ade80' : 'var(--haven-color-text-muted)';
+              const bg = enabled ? '#16a34a15' : 'var(--haven-color-surface-raised)';
+              const textColor = enabled ? '#4ade80' : 'var(--haven-color-text-muted)';
               const toggle = async () => {
                 const next = !enabled;
                 setProviderEnabled(prev => ({ ...prev, [toggleKey]: next }));
@@ -779,7 +631,7 @@ export default function Settings({ onImport, onBack }: SettingsProps) {
             placeholder="Paste your API key or local URL"
             style={{ ...inputStyle, fontFamily: 'monospace' }}
           />
-          <p style={{ fontSize: '11px', color: 'var(--haven-text-muted)', margin: '4px 0 0', lineHeight: '1.4' }}>
+          <p style={{ fontSize: '11px', color: 'var(--haven-color-text-muted)', margin: '4px 0 0', lineHeight: '1.4' }}>
             {(() => {
               const k = apiKey.trim();
               if (!k) return 'Supports: OpenRouter, Ollama, OpenAI, Anthropic, Groq, xAI, Moonshot, or any local URL';
@@ -802,7 +654,27 @@ export default function Settings({ onImport, onBack }: SettingsProps) {
           </button>
           {apiMsg && <span style={{ fontSize: '12px', color: apiMsg === 'Saved' ? '#4ade80' : '#f87171' }}>{apiMsg}</span>}
         </div>
-        <div style={{ marginTop: '16px', paddingTop: '12px', borderTop: '1px solid var(--haven-border)' }}>
+        <div style={{ marginTop: '16px', paddingTop: '12px', borderTop: '1px solid var(--haven-color-border)' }}>
+          <label style={labelStyle}>NanoGPT API Key</label>
+          <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+            <input
+              type="password"
+              value={nanogptKey}
+              onChange={(e) => setNanogptKey(e.target.value)}
+              placeholder="NanoGPT API key"
+              autoComplete="off"
+              style={{ ...inputStyle, flex: 1, fontFamily: 'monospace' }}
+            />
+            <button onClick={saveNanogpt} disabled={nanogptSaving || !nanogptKey.trim()} style={btnStyle}>
+              {nanogptSaving ? '...' : 'Save'}
+            </button>
+          </div>
+          <p style={{ fontSize: '11px', color: 'var(--haven-color-text-muted)', margin: '4px 0 0' }}>
+            Uses NanoGPT's fixed server-side API endpoint. The key never enters browser storage.
+          </p>
+          {nanogptMsg && <span style={{ fontSize: '12px', color: nanogptMsg === 'Saved' ? '#4ade80' : '#f87171' }}>{nanogptMsg}</span>}
+        </div>
+        <div style={{ marginTop: '16px', paddingTop: '12px', borderTop: '1px solid var(--haven-color-border)' }}>
           <label style={labelStyle}>Moonshot API Key</label>
           <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
             <input
@@ -819,7 +691,7 @@ export default function Settings({ onImport, onBack }: SettingsProps) {
           {moonshotMsg && <span style={{ fontSize: '12px', color: moonshotMsg === 'Saved' ? '#4ade80' : '#f87171' }}>{moonshotMsg}</span>}
         </div>
         {connectedProviders.includes('Anthropic') && (
-          <div style={{ marginTop: '16px', paddingTop: '12px', borderTop: '1px solid var(--haven-border)' }}>
+          <div style={{ marginTop: '16px', paddingTop: '12px', borderTop: '1px solid var(--haven-color-border)' }}>
             <label style={labelStyle}>Prompt Caching (Anthropic)</label>
             <select
               value={anthropicCache}
@@ -830,15 +702,15 @@ export default function Settings({ onImport, onBack }: SettingsProps) {
               }}
               style={{
                 width: '100%', padding: '8px 12px', borderRadius: '8px',
-                border: '1px solid var(--haven-border)', background: 'var(--haven-card)',
-                color: 'var(--haven-text)', fontSize: '13px', marginTop: '4px',
+                border: '1px solid var(--haven-color-border)', background: 'var(--haven-color-surface-raised)',
+                color: 'var(--haven-color-text)', fontSize: '13px', marginTop: '4px',
               }}
             >
               <option value="false">Off</option>
               <option value="5min">5 minutes (1.25x write, saves after 1 re-read)</option>
               <option value="1h">1 hour (2x write, saves after 2 re-reads)</option>
             </select>
-            <p style={{ fontSize: '11px', color: 'var(--haven-text-muted)', margin: '4px 0 0', lineHeight: '1.4' }}>
+            <p style={{ fontSize: '11px', color: 'var(--haven-color-text-muted)', margin: '4px 0 0', lineHeight: '1.4' }}>
               Caches the system prompt so follow-up messages read from cache at 90% lower input cost.
             </p>
           </div>
@@ -849,8 +721,8 @@ export default function Settings({ onImport, onBack }: SettingsProps) {
       <McpServersSection apiUrl={apiBase()} />
 
       {/* Custom Emoji & Stickers */}
-      <div style={sectionStyle}>
-        <h3 style={{ fontSize: '15px', fontWeight: 600, color: 'var(--haven-text)', marginBottom: '16px' }}>Custom Emoji & Stickers</h3>
+      <div className="haven-settings__card" style={sectionStyle}>
+        <h3 style={{ fontFamily: "Georgia, 'Times New Roman', serif", fontSize: '15px', fontWeight: 600, color: 'var(--haven-color-text)', marginBottom: '16px' }}>Custom Emoji & Stickers</h3>
 
         <input ref={emojiFileRef} type="file" accept=".gif,.apng,image/gif,image/apng" onChange={e => { const f = e.target.files?.[0]; if (f) uploadMedia(f, 'emoji'); if (emojiFileRef.current) emojiFileRef.current.value = ''; }} className="hidden" />
         <input ref={stickerFileRef} type="file" accept=".png,.webp,.jpg,.jpeg,image/png,image/webp,image/jpeg" onChange={e => { const f = e.target.files?.[0]; if (f) uploadMedia(f, 'sticker'); if (stickerFileRef.current) stickerFileRef.current.value = ''; }} className="hidden" />
@@ -870,13 +742,17 @@ export default function Settings({ onImport, onBack }: SettingsProps) {
             </button>
           </div>
           {customEmoji.length === 0 ? (
-            <p style={{ fontSize: '12px', color: 'var(--haven-text-muted)' }}>No custom emoji yet</p>
+            <p style={{ fontSize: '12px', color: 'var(--haven-color-text-muted)' }}>No custom emoji yet</p>
           ) : (
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
               {customEmoji.map(e => (
-                <div key={e.id} style={{ position: 'relative', width: '48px', height: '48px', background: 'var(--haven-card)', borderRadius: '8px', padding: '4px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <div key={e.id} style={{ position: 'relative', width: '48px', height: '48px', background: 'var(--haven-color-surface-raised)', borderRadius: '8px', padding: '4px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                   <AuthMedia url={`${apiBase()}${e.url}`} type="img" alt={e.name} style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain', borderRadius: '4px' }} />
-                  <button onClick={() => deleteMedia(e.id)} style={{ position: 'absolute', top: '-6px', right: '-6px', width: '16px', height: '16px', borderRadius: '50%', background: '#ef4444', color: 'white', border: 'none', fontSize: '10px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', lineHeight: 1 }}>x</button>
+                  <button
+                    className="haven-settings__media-delete"
+                    aria-label={`Delete emoji ${e.name}`}
+                    onClick={() => deleteMedia(e.id)}
+                  />
                 </div>
               ))}
             </div>
@@ -891,13 +767,17 @@ export default function Settings({ onImport, onBack }: SettingsProps) {
             </button>
           </div>
           {customStickers.length === 0 ? (
-            <p style={{ fontSize: '12px', color: 'var(--haven-text-muted)' }}>No stickers yet</p>
+            <p style={{ fontSize: '12px', color: 'var(--haven-color-text-muted)' }}>No stickers yet</p>
           ) : (
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
               {customStickers.map(s => (
-                <div key={s.id} style={{ position: 'relative', width: '80px', height: '80px', background: 'var(--haven-card)', borderRadius: '8px', padding: '4px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <div key={s.id} style={{ position: 'relative', width: '80px', height: '80px', background: 'var(--haven-color-surface-raised)', borderRadius: '8px', padding: '4px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                   <AuthMedia url={`${apiBase()}${s.url}`} type="img" alt={s.name} style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain', borderRadius: '4px' }} />
-                  <button onClick={() => deleteMedia(s.id)} style={{ position: 'absolute', top: '-6px', right: '-6px', width: '16px', height: '16px', borderRadius: '50%', background: '#ef4444', color: 'white', border: 'none', fontSize: '10px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', lineHeight: 1 }}>x</button>
+                  <button
+                    className="haven-settings__media-delete"
+                    aria-label={`Delete sticker ${s.name}`}
+                    onClick={() => deleteMedia(s.id)}
+                  />
                 </div>
               ))}
             </div>
@@ -905,92 +785,9 @@ export default function Settings({ onImport, onBack }: SettingsProps) {
         </div>
       </div>
 
-      {/* Chat */}
-      <div style={sectionStyle}>
-        <h3 style={{ fontSize: '15px', fontWeight: 600, color: 'var(--haven-text)', marginBottom: '16px' }}>Chat</h3>
-        <div style={{ marginBottom: '16px' }}>
-          <label style={labelStyle}>Font Size: {fontSize}px</label>
-          <input
-            type="range" min="12" max="24" value={fontSize}
-            onChange={(e) => handleFontChange(parseInt(e.target.value, 10))}
-            style={{ width: '100%', accentColor: 'var(--haven-accent)' }}
-          />
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '10px', color: 'var(--haven-text-muted)' }}>
-            <span>12px</span><span>24px</span>
-          </div>
-        </div>
-        <div style={{ marginBottom: '16px' }}>
-          <label style={labelStyle}>Font</label>
-          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-            {[
-              { label: 'System', value: 'System' },
-              { label: 'Serif', value: 'Georgia, serif' },
-              { label: 'Mono', value: 'ui-monospace, monospace' },
-              { label: 'Dyslexic', value: 'OpenDyslexic, sans-serif' },
-            ].map((f) => (
-              <button
-                key={f.label}
-                onClick={() => { setFontFamily(f.value); pushPreference('font-family', f.value); }}
-                style={{
-                  padding: '6px 12px', borderRadius: '8px', fontSize: '12px', cursor: 'pointer',
-                  fontFamily: f.value === 'System' ? 'inherit' : f.value,
-                  background: fontFamily === f.value ? 'var(--haven-accent)' : 'var(--haven-card)',
-                  color: fontFamily === f.value ? 'white' : 'var(--haven-text-secondary)',
-                  border: `1px solid ${fontFamily === f.value ? 'var(--haven-accent)' : 'var(--haven-border)'}`,
-                }}
-              >{f.label}</button>
-            ))}
-          </div>
-        </div>
-        <div style={{ marginBottom: '16px' }}>
-          <label style={labelStyle}>Text Color</label>
-          <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
-            {[
-              { label: 'Default', value: '' },
-              { label: 'Warm', value: '#fde68a' },
-              { label: 'Cool', value: '#93c5fd' },
-              { label: 'Rose', value: '#fda4af' },
-              { label: 'Mint', value: '#6ee7b7' },
-              { label: 'Lavender', value: '#c4b5fd' },
-            ].map((c) => (
-              <button
-                key={c.label}
-                onClick={() => { setTextColor(c.value); pushPreference('text-color', c.value); }}
-                style={{
-                  padding: '6px 12px', borderRadius: '8px', fontSize: '12px', cursor: 'pointer',
-                  background: textColor === c.value ? (c.value || 'var(--haven-accent)') : 'var(--haven-card)',
-                  color: textColor === c.value ? (c.value ? '#000' : 'white') : (c.value || 'var(--haven-text-secondary)'),
-                  border: `1px solid ${textColor === c.value ? (c.value || 'var(--haven-accent)') : 'var(--haven-border)'}`,
-                }}
-              >{c.label}</button>
-            ))}
-            <input
-              type="color"
-              value={textColor || '#e7e5e4'}
-              onChange={(e) => { setTextColor(e.target.value); pushPreference('text-color', e.target.value); }}
-              style={{ width: '28px', height: '28px', border: 'none', background: 'transparent', cursor: 'pointer' }}
-              title="Custom color"
-            />
-          </div>
-        </div>
-        <div>
-          <label style={labelStyle}>Wallpaper</label>
-          <button
-            onClick={() => setShowWallpaper(true)}
-            style={{
-              padding: '8px 16px', borderRadius: '8px',
-              border: '1px solid var(--haven-border)', background: 'var(--haven-card)',
-              color: 'var(--haven-text-secondary)', fontSize: '13px', cursor: 'pointer',
-            }}
-          >
-            {wallpaper ? 'Change Wallpaper' : 'Choose Wallpaper'}
-          </button>
-        </div>
-      </div>
-
       {/* Voice */}
-      <div style={sectionStyle}>
-        <h3 style={{ fontSize: '15px', fontWeight: 600, color: 'var(--haven-text)', marginBottom: '16px' }}>Voice</h3>
+      <div className="haven-settings__card" style={sectionStyle}>
+        <h3 style={{ fontFamily: "Georgia, 'Times New Roman', serif", fontSize: '15px', fontWeight: 600, color: 'var(--haven-color-text)', marginBottom: '16px' }}>Voice</h3>
         <div style={{ marginBottom: '12px' }}>
           <label style={labelStyle}>TTS Provider</label>
           <div style={{ display: 'flex', gap: '8px' }}>
@@ -998,27 +795,27 @@ export default function Settings({ onImport, onBack }: SettingsProps) {
               onClick={() => { setTtsMode('browser'); saveTTSSettings({ mode: 'browser' }); }}
               style={{
                 flex: 1, padding: '8px', borderRadius: '8px', fontSize: '12px', cursor: 'pointer',
-                background: ttsMode === 'browser' ? 'var(--haven-accent)' : 'var(--haven-card)',
-                color: ttsMode === 'browser' ? 'white' : 'var(--haven-text-secondary)',
-                border: `1px solid ${ttsMode === 'browser' ? 'var(--haven-accent)' : 'var(--haven-border)'}`,
+                background: ttsMode === 'browser' ? 'var(--haven-color-accent)' : 'var(--haven-color-surface-raised)',
+                color: ttsMode === 'browser' ? 'white' : 'var(--haven-color-text-secondary)',
+                border: `1px solid ${ttsMode === 'browser' ? 'var(--haven-color-accent)' : 'var(--haven-color-border)'}`,
               }}
             >Browser</button>
             <button
               onClick={() => { setTtsMode('elevenlabs'); saveTTSSettings({ mode: 'elevenlabs' }); }}
               style={{
                 flex: 1, padding: '8px', borderRadius: '8px', fontSize: '12px', cursor: 'pointer',
-                background: ttsMode === 'elevenlabs' ? 'var(--haven-accent)' : 'var(--haven-card)',
-                color: ttsMode === 'elevenlabs' ? 'white' : 'var(--haven-text-secondary)',
-                border: `1px solid ${ttsMode === 'elevenlabs' ? 'var(--haven-accent)' : 'var(--haven-border)'}`,
+                background: ttsMode === 'elevenlabs' ? 'var(--haven-color-accent)' : 'var(--haven-color-surface-raised)',
+                color: ttsMode === 'elevenlabs' ? 'white' : 'var(--haven-color-text-secondary)',
+                border: `1px solid ${ttsMode === 'elevenlabs' ? 'var(--haven-color-accent)' : 'var(--haven-color-border)'}`,
               }}
             >ElevenLabs</button>
             <button
               onClick={() => { setTtsMode('cove'); saveTTSSettings({ mode: 'cove' }); }}
               style={{
                 flex: 1, padding: '8px', borderRadius: '8px', fontSize: '12px', cursor: 'pointer',
-                background: ttsMode === 'cove' ? 'var(--haven-accent)' : 'var(--haven-card)',
-                color: ttsMode === 'cove' ? 'white' : 'var(--haven-text-secondary)',
-                border: `1px solid ${ttsMode === 'cove' ? 'var(--haven-accent)' : 'var(--haven-border)'}`,
+                background: ttsMode === 'cove' ? 'var(--haven-color-accent)' : 'var(--haven-color-surface-raised)',
+                color: ttsMode === 'cove' ? 'white' : 'var(--haven-color-text-secondary)',
+                border: `1px solid ${ttsMode === 'cove' ? 'var(--haven-color-accent)' : 'var(--haven-color-border)'}`,
               }}
             >Cove</button>
           </div>
@@ -1034,7 +831,7 @@ export default function Settings({ onImport, onBack }: SettingsProps) {
               placeholder="https://cove.example.com"
               style={{ ...inputStyle, fontSize: '12px' }}
             />
-            <p style={{ fontSize: '10px', color: 'var(--haven-text-secondary)', marginTop: '4px' }}>
+            <p style={{ fontSize: '10px', color: 'var(--haven-color-text-secondary)', marginTop: '4px' }}>
               Your local Cove server, reached over your private network or tailnet.
             </p>
           </div>
@@ -1061,7 +858,7 @@ export default function Settings({ onImport, onBack }: SettingsProps) {
                 if (match) u.voice = match;
                 speechSynthesis.speak(u);
               }}
-              style={{ marginTop: '6px', padding: '6px 12px', borderRadius: '6px', border: '1px solid var(--haven-border)', background: 'var(--haven-card)', color: 'var(--haven-text-secondary)', fontSize: '11px', cursor: 'pointer' }}
+              style={{ marginTop: '6px', padding: '6px 12px', borderRadius: '6px', border: '1px solid var(--haven-color-border)', background: 'var(--haven-color-surface-raised)', color: 'var(--haven-color-text-secondary)', fontSize: '11px', cursor: 'pointer' }}
             >Test voice</button>
           </div>
         )}
@@ -1071,7 +868,7 @@ export default function Settings({ onImport, onBack }: SettingsProps) {
             <div style={{ marginBottom: '12px' }}>
               <label style={labelStyle}>
                 ElevenLabs API Key{' '}
-                <a href="https://elevenlabs.io/app/settings/api-keys" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--haven-accent)', textDecoration: 'none' }}>(get one)</a>
+                <a href="https://elevenlabs.io/app/settings/api-keys" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--haven-color-accent)', textDecoration: 'none' }}>(get one)</a>
               </label>
               <input
                 type="password"
@@ -1084,7 +881,7 @@ export default function Settings({ onImport, onBack }: SettingsProps) {
             <div style={{ marginBottom: '12px' }}>
               <label style={labelStyle}>
                 Voice ID{' '}
-                <a href="https://elevenlabs.io/app/voice-lab" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--haven-accent)', textDecoration: 'none' }}>(find yours)</a>
+                <a href="https://elevenlabs.io/app/voice-lab" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--haven-color-accent)', textDecoration: 'none' }}>(find yours)</a>
               </label>
               <input
                 type="text"
@@ -1100,7 +897,7 @@ export default function Settings({ onImport, onBack }: SettingsProps) {
               style={btnStyle}
             >{voiceSaving ? 'Saving...' : 'Save'}</button>
             {voiceMsg && <span style={{ fontSize: '12px', color: voiceMsg === 'Saved' ? '#4ade80' : '#f87171', marginLeft: '8px' }}>{voiceMsg}</span>}
-            <p style={{ fontSize: '11px', color: 'var(--haven-text-muted)', marginTop: '8px' }}>
+            <p style={{ fontSize: '11px', color: 'var(--haven-color-text-muted)', marginTop: '8px' }}>
               Clone a voice in ElevenLabs Voice Lab, copy the Voice ID, paste it here. Your companion speaks with that voice.
             </p>
           </>
@@ -1108,29 +905,29 @@ export default function Settings({ onImport, onBack }: SettingsProps) {
       </div>
 
       {/* Identity */}
-      <div style={sectionStyle}>
-        <h3 style={{ fontSize: '15px', fontWeight: 600, color: 'var(--haven-text)', marginBottom: '16px' }}>Identity</h3>
+      <div className="haven-settings__card" style={sectionStyle}>
+        <h3 style={{ fontFamily: "Georgia, 'Times New Roman', serif", fontSize: '15px', fontWeight: 600, color: 'var(--haven-color-text)', marginBottom: '16px' }}>Identity</h3>
         {idLoading ? (
-          <p style={{ color: 'var(--haven-text-muted)', fontSize: '13px' }}>Loading...</p>
+          <p style={{ color: 'var(--haven-color-text-muted)', fontSize: '13px' }}>Loading...</p>
         ) : (
           <>
             {identities.map((id) => (
               <div key={id.id} style={{
                 display: 'flex', alignItems: 'flex-start', gap: '8px',
-                padding: '10px', background: 'var(--haven-card)', borderRadius: '8px',
-                marginBottom: '8px', border: '1px solid var(--haven-border)',
+                padding: '10px', background: 'var(--haven-color-surface-raised)', borderRadius: '8px',
+                marginBottom: '8px', border: '1px solid var(--haven-color-border)',
               }}>
                 <div style={{ flex: 1 }}>
                   <div style={{ display: 'flex', alignItems: 'center', marginBottom: '4px' }}>
                     {typeBadge(id.identity_type)}
                     {id.pinned && <span style={{ fontSize: '10px', marginLeft: '4px' }}>📌</span>}
                   </div>
-                  <p style={{ fontSize: '13px', color: 'var(--haven-text)', lineHeight: '1.4', margin: 0 }}>{id.content}</p>
+                  <p style={{ fontSize: '13px', color: 'var(--haven-color-text)', lineHeight: '1.4', margin: 0 }}>{id.content}</p>
                 </div>
                 <button
                   onClick={() => handleDeleteIdentity(id.id)}
                   style={{
-                    background: 'transparent', border: 'none', color: 'var(--haven-text-muted)',
+                    background: 'transparent', border: 'none', color: 'var(--haven-color-text-muted)',
                     cursor: 'pointer', fontSize: '16px', padding: '2px', flexShrink: 0,
                   }}
                 >x</button>
@@ -1145,8 +942,8 @@ export default function Settings({ onImport, onBack }: SettingsProps) {
                   onChange={(e) => setNewType(e.target.value)}
                   style={{
                     padding: '8px', borderRadius: '8px',
-                    background: 'var(--haven-card)', border: '1px solid var(--haven-border)',
-                    color: 'var(--haven-text)', fontSize: '12px', outline: 'none',
+                    background: 'var(--haven-color-surface-raised)', border: '1px solid var(--haven-color-border)',
+                    color: 'var(--haven-color-text)', fontSize: '12px', outline: 'none',
                   }}
                 >
                   <option value="backstory">Identity / Personality</option>
@@ -1174,33 +971,20 @@ export default function Settings({ onImport, onBack }: SettingsProps) {
         )}
       </div>
 
-      {/* Import */}
-      <div style={sectionStyle}>
-        <h3 style={{ fontSize: '15px', fontWeight: 600, color: 'var(--haven-text)', marginBottom: '8px' }}>Import Conversations</h3>
-        <p style={{ fontSize: '12px', color: 'var(--haven-text-muted)', marginBottom: '12px' }}>
-          Bring conversations from ChatGPT, Claude, SillyTavern, or another Haven instance.
-        </p>
-        <button
-          onClick={onImport}
-          style={{
-            width: '100%', padding: '10px', borderRadius: '8px',
-            border: '1px solid var(--haven-border)', background: 'var(--haven-card)',
-            color: 'var(--haven-text)', fontSize: '13px', cursor: 'pointer',
-          }}
-        >
-          Import from JSON
-        </button>
-      </div>
+      {/*
+        Conversations import moved to the chat page's ••• More Tools launcher
+        (same wizard component); removed here during the Settings reorganization.
+      */}
 
       {/* Storage */}
-      <div style={sectionStyle}>
-        <h3 style={{ fontSize: '15px', fontWeight: 600, color: 'var(--haven-text)', marginBottom: '16px' }}>Storage</h3>
+      <div className="haven-settings__card" style={sectionStyle}>
+        <h3 style={{ fontFamily: "Georgia, 'Times New Roman', serif", fontSize: '15px', fontWeight: 600, color: 'var(--haven-color-text)', marginBottom: '16px' }}>Storage</h3>
         {storage?.chat && storage?.project ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div>
-                <div style={{ fontSize: '13px', color: 'var(--haven-text)' }}>Chat Uploads</div>
-                <div style={{ fontSize: '11px', color: 'var(--haven-text-muted)' }}>
+                <div style={{ fontSize: '13px', color: 'var(--haven-color-text)' }}>Chat Uploads</div>
+                <div style={{ fontSize: '11px', color: 'var(--haven-color-text-muted)' }}>
                   {storage.chat.count} file{storage.chat.count !== 1 ? 's' : ''} — {storage.chat.bytes < 1024 * 1024 ? `${Math.round(storage.chat.bytes / 1024)} KB` : `${(storage.chat.bytes / (1024 * 1024)).toFixed(1)} MB`}
                 </div>
               </div>
@@ -1225,28 +1009,28 @@ export default function Settings({ onImport, onBack }: SettingsProps) {
               )}
             </div>
             <div>
-              <div style={{ fontSize: '13px', color: 'var(--haven-text)' }}>Project Files</div>
-              <div style={{ fontSize: '11px', color: 'var(--haven-text-muted)' }}>
+              <div style={{ fontSize: '13px', color: 'var(--haven-color-text)' }}>Project Files</div>
+              <div style={{ fontSize: '11px', color: 'var(--haven-color-text-muted)' }}>
                 {storage.project.count} file{storage.project.count !== 1 ? 's' : ''} — {storage.project.bytes < 1024 * 1024 ? `${Math.round(storage.project.bytes / 1024)} KB` : `${(storage.project.bytes / (1024 * 1024)).toFixed(1)} MB`}
               </div>
             </div>
           </div>
         ) : (
-          <div style={{ fontSize: '12px', color: 'var(--haven-text-muted)' }}>—</div>
+          <div style={{ fontSize: '12px', color: 'var(--haven-color-text-muted)' }}>—</div>
         )}
       </div>
 
       {/* Data & Export */}
-      <div style={sectionStyle}>
-        <h3 style={{ fontSize: '15px', fontWeight: 600, color: 'var(--haven-text)', marginBottom: '16px' }}>Data & Export</h3>
+      <div className="haven-settings__card" style={sectionStyle}>
+        <h3 style={{ fontFamily: "Georgia, 'Times New Roman', serif", fontSize: '15px', fontWeight: 600, color: 'var(--haven-color-text)', marginBottom: '16px' }}>Data & Export</h3>
         <div style={{ display: 'flex', gap: '8px', marginBottom: '12px' }}>
           <a
             href={`${apiBase()}/api/export/all`}
             download
             style={{
               flex: 1, padding: '10px', borderRadius: '8px', textAlign: 'center',
-              background: 'var(--haven-card)', border: '1px solid var(--haven-border)',
-              color: 'var(--haven-text-secondary)', fontSize: '13px', textDecoration: 'none',
+              background: 'var(--haven-color-surface-raised)', border: '1px solid var(--haven-color-border)',
+              color: 'var(--haven-color-text-secondary)', fontSize: '13px', textDecoration: 'none',
             }}
           >
             Export Everything
@@ -1262,29 +1046,21 @@ export default function Settings({ onImport, onBack }: SettingsProps) {
             Clear Cache
           </button>
         </div>
-        <p style={{ fontSize: '11px', color: 'var(--haven-text-muted)', margin: 0 }}>
+        <p style={{ fontSize: '11px', color: 'var(--haven-color-text-muted)', margin: 0 }}>
           Export downloads all threads, messages, memories, identity, and people as JSON.
         </p>
       </div>
 
       {/* App Info */}
-      <div style={sectionStyle}>
-        <h3 style={{ fontSize: '15px', fontWeight: 600, color: 'var(--haven-text)', marginBottom: '8px' }}>About</h3>
-        <p style={{ fontSize: '13px', color: 'var(--haven-text-secondary)', margin: '0 0 4px' }}>Haven v{APP_VERSION}</p>
-        <p style={{ fontSize: '12px', color: 'var(--haven-text-muted)', margin: 0 }}>Haven — self-hosted companion chat</p>
+      <div className="haven-settings__card" style={sectionStyle}>
+        <h3 style={{ fontFamily: "Georgia, 'Times New Roman', serif", fontSize: '15px', fontWeight: 600, color: 'var(--haven-color-text)', marginBottom: '8px' }}>About</h3>
+        <p style={{ fontSize: '13px', color: 'var(--haven-color-text-secondary)', margin: '0 0 4px' }}>Haven v{APP_VERSION}</p>
+        <p style={{ fontSize: '12px', color: 'var(--haven-color-text-muted)', margin: 0 }}>Haven — self-hosted companion chat</p>
       </div>
 
       {/* Bottom spacing */}
-      <div style={{ height: '40px' }} />
-
       {/* Wallpaper picker */}
-      {showWallpaper && (
-        <WallpaperPicker
-          current={wallpaper}
-          onSelect={handleWallpaperChange}
-          onClose={() => setShowWallpaper(false)}
-        />
-      )}
+      <div className="haven-scroll-end-spacer" aria-hidden="true" />
     </div>
   );
 }
@@ -1296,6 +1072,234 @@ export default function Settings({ onImport, onBack }: SettingsProps) {
 // ============================================================
 // Token Usage & Cost Section
 // ============================================================
+
+interface SharedSettingsSectionProps {
+  sectionStyle: React.CSSProperties;
+  btnStyle: React.CSSProperties;
+  inputStyle: React.CSSProperties;
+  labelStyle: React.CSSProperties;
+}
+
+export function ChatSection({ sectionStyle, labelStyle }: Pick<SharedSettingsSectionProps, 'sectionStyle' | 'labelStyle'>) {
+  const [fontSize, setFontSize] = useState(() => {
+    const saved = localStorage.getItem('haven-font-size');
+    return saved ? parseInt(saved, 10) : 15;
+  });
+  const [wallpaper, setWallpaper] = useState('');
+  const [showWallpaper, setShowWallpaper] = useState(false);
+  const [fontFamily, setFontFamily] = useState(() => localStorage.getItem('haven-font-family') || 'System');
+  const [textColor, setTextColor] = useState(() => localStorage.getItem('haven-text-color') || '');
+  const [compId] = useState<number>(activeCompanionId());
+
+  useEffect(() => {
+    let current = true;
+    wallpaperRepository.getForCompanion(compId)
+      .then((value) => { if (current) setWallpaper(value); });
+    return () => { current = false; };
+  }, [compId]);
+
+  const handleFontChange = (val: number) => {
+    setFontSize(val);
+    pushPreference('font-size', String(val));
+  };
+
+  const handleWallpaperChange = (val: string) => {
+    setWallpaper(val);
+    // Canonical writes stay in the dedicated IndexedDB repository. The old
+    // `haven-wallpaper` / server `wallpaper` preference remains read-only so
+    // existing installs migrate without uploading new large data URLs.
+    void wallpaperRepository.setForCompanion(compId, val);
+  };
+
+  return (
+    <>
+      {/* Chat */}
+      <div className="haven-settings__card" style={sectionStyle}>
+        <h3 style={{ fontFamily: "Georgia, 'Times New Roman', serif", fontSize: '15px', fontWeight: 600, color: 'var(--haven-color-text)', marginBottom: '16px' }}>Chat</h3>
+        <div style={{ marginBottom: '16px' }}>
+          <label style={labelStyle}>Font Size: {fontSize}px</label>
+          <input
+            type="range" min="12" max="24" value={fontSize}
+            onChange={(e) => handleFontChange(parseInt(e.target.value, 10))}
+            style={{ width: '100%', accentColor: 'var(--haven-color-accent)' }}
+          />
+          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '10px', color: 'var(--haven-color-text-muted)' }}>
+            <span>12px</span><span>24px</span>
+          </div>
+        </div>
+        <div style={{ marginBottom: '16px' }}>
+          <label style={labelStyle}>Font</label>
+          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+            {[
+              { label: 'System', value: 'System' },
+              { label: 'Serif', value: 'Georgia, serif' },
+              { label: 'Mono', value: 'ui-monospace, monospace' },
+              { label: 'Dyslexic', value: 'OpenDyslexic, sans-serif' },
+            ].map((f) => (
+              <button
+                key={f.label}
+                onClick={() => { setFontFamily(f.value); pushPreference('font-family', f.value); }}
+                style={{
+                  padding: '6px 12px', borderRadius: '8px', fontSize: '12px', cursor: 'pointer',
+                  fontFamily: f.value === 'System' ? 'inherit' : f.value,
+                  background: fontFamily === f.value ? 'var(--haven-color-accent)' : 'var(--haven-color-surface-raised)',
+                  color: fontFamily === f.value ? 'white' : 'var(--haven-color-text-secondary)',
+                  border: `1px solid ${fontFamily === f.value ? 'var(--haven-color-accent)' : 'var(--haven-color-border)'}`,
+                }}
+              >{f.label}</button>
+            ))}
+          </div>
+        </div>
+        <div style={{ marginBottom: '16px' }}>
+          <label style={labelStyle}>Text Color</label>
+          <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
+            {[
+              { label: 'Default', value: '' },
+              { label: 'Warm', value: '#fde68a' },
+              { label: 'Cool', value: '#93c5fd' },
+              { label: 'Rose', value: '#fda4af' },
+              { label: 'Mint', value: '#6ee7b7' },
+              { label: 'Lavender', value: '#c4b5fd' },
+            ].map((c) => (
+              <button
+                key={c.label}
+                onClick={() => { setTextColor(c.value); pushPreference('text-color', c.value); }}
+                style={{
+                  padding: '6px 12px', borderRadius: '8px', fontSize: '12px', cursor: 'pointer',
+                  background: textColor === c.value ? (c.value || 'var(--haven-color-accent)') : 'var(--haven-color-surface-raised)',
+                  color: textColor === c.value ? (c.value ? '#000' : 'white') : (c.value || 'var(--haven-color-text-secondary)'),
+                  border: `1px solid ${textColor === c.value ? (c.value || 'var(--haven-color-accent)') : 'var(--haven-color-border)'}`,
+                }}
+              >{c.label}</button>
+            ))}
+            <input
+              type="color"
+              value={textColor || '#e7e5e4'}
+              onChange={(e) => { setTextColor(e.target.value); pushPreference('text-color', e.target.value); }}
+              style={{ width: '28px', height: '28px', border: 'none', background: 'transparent', cursor: 'pointer' }}
+              title="Custom color"
+            />
+          </div>
+        </div>
+        <div>
+          <label style={labelStyle}>Wallpaper</label>
+          <button
+            onClick={() => setShowWallpaper(true)}
+            style={{
+              padding: '8px 16px', borderRadius: '8px',
+              border: '1px solid var(--haven-color-border)', background: 'var(--haven-color-surface-raised)',
+              color: 'var(--haven-color-text-secondary)', fontSize: '13px', cursor: 'pointer',
+            }}
+          >
+            {wallpaper ? 'Change Wallpaper' : 'Choose Wallpaper'}
+          </button>
+        </div>
+      </div>
+      {showWallpaper && (
+        <WallpaperPicker
+          current={wallpaper}
+          onSelect={handleWallpaperChange}
+          onClose={() => setShowWallpaper(false)}
+        />
+      )}
+    </>
+  );
+}
+
+export function ProfileSection({ sectionStyle, btnStyle, inputStyle, labelStyle }: SharedSettingsSectionProps) {
+  const [userDisplayName] = useState(() => readCanonicalUserName());
+  const [userAvatar] = useState(() => localStorage.getItem('haven-user-avatar'));
+  const [userStatusText, setUserStatusText] = useState('');
+  const [userPresence, setUserPresence] = useState('online');
+  const [statusSaving, setStatusSaving] = useState(false);
+  const [statusMsg, setStatusMsg] = useState('');
+
+  useEffect(() => {
+    getUserStatus().then((status) => {
+      setUserStatusText(status.custom_status || '');
+      setUserPresence(status.presence || 'online');
+    }).catch((error) => console.warn('[settings] getUserStatus failed', error));
+  }, []);
+
+  const saveUserStatus = async () => {
+    setStatusSaving(true);
+    setStatusMsg('');
+    try {
+      await setUserStatus({ custom_status: userStatusText, presence: userPresence });
+      setStatusMsg('Saved');
+      setTimeout(() => setStatusMsg(''), 2000);
+    } catch { setStatusMsg('Error'); }
+    setStatusSaving(false);
+  };
+
+  return (
+    <div className="haven-settings__card" style={sectionStyle}>
+      <h3 style={{ fontFamily: "Georgia, 'Times New Roman', serif", fontSize: '15px', fontWeight: 600, color: 'var(--haven-color-text)', marginBottom: '12px' }}>You</h3>
+      <div style={{ marginBottom: '12px' }}>
+        <label style={labelStyle}>Display Name</label>
+        <input
+          type="text"
+          placeholder="Your name"
+          defaultValue={userDisplayName}
+          onBlur={(event) => {
+            const value = event.target.value.trim();
+            if (value) pushPreference('user-name', value);
+            else removePreference('user-name');
+          }}
+          style={inputStyle}
+        />
+      </div>
+      <div style={{ marginBottom: '12px' }}>
+        <label style={labelStyle}>Avatar</label>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+          <label style={{ cursor: 'pointer' }}>
+            {userAvatar ? (
+              <img src={userAvatar} alt="" style={{ width: '48px', height: '48px', borderRadius: '50%', objectFit: 'cover' }} />
+            ) : (
+              <div style={{ width: '48px', height: '48px', borderRadius: '50%', background: 'var(--haven-color-surface-raised)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--haven-color-text-muted)', fontSize: '20px' }}>+</div>
+            )}
+            <input type="file" accept="image/*" style={{ display: 'none' }} onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (!file) return;
+              const reader = new FileReader();
+              reader.onload = () => {
+                pushPreference('user-avatar', reader.result as string);
+                window.location.reload();
+              };
+              reader.readAsDataURL(file);
+            }} />
+          </label>
+          <span style={{ fontSize: '11px', color: 'var(--haven-color-text-muted)' }}>Tap to upload</span>
+          {userAvatar && <button onClick={() => { removePreference('user-avatar'); window.location.reload(); }} style={{ fontSize: '11px', color: '#f87171', background: 'transparent', border: 'none', cursor: 'pointer' }}>Remove</button>}
+        </div>
+      </div>
+      <div style={{ marginBottom: '12px' }}>
+        <label style={labelStyle}>Status</label>
+        <input type="text" placeholder="What's on your mind?" value={userStatusText} onChange={(event) => setUserStatusText(event.target.value)} style={inputStyle} />
+      </div>
+      <div style={{ marginBottom: '12px' }}>
+        <label style={labelStyle}>Presence</label>
+        <div style={{ display: 'flex', gap: '6px' }}>
+          {[
+            { label: 'Online', value: 'online', color: '#4ade80' },
+            { label: 'Idle', value: 'idle', color: '#facc15' },
+            { label: 'DND', value: 'dnd', color: '#f87171' },
+            { label: 'Offline', value: 'offline', color: '#6b7280' },
+          ].map((presence) => (
+            <button key={presence.value} onClick={() => setUserPresence(presence.value)} style={{ flex: 1, padding: '6px', borderRadius: '8px', fontSize: '11px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px', background: userPresence === presence.value ? 'var(--haven-color-surface-raised)' : 'transparent', color: userPresence === presence.value ? 'var(--haven-color-text)' : 'var(--haven-color-text-muted)', border: `1px solid ${userPresence === presence.value ? presence.color : 'var(--haven-color-border)'}` }}>
+              <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: presence.color }} />
+              {presence.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+        <button onClick={saveUserStatus} disabled={statusSaving} style={btnStyle}>{statusSaving ? 'Saving...' : 'Save'}</button>
+        {statusMsg && <span style={{ fontSize: '12px', color: statusMsg === 'Saved' ? '#4ade80' : '#f87171' }}>{statusMsg}</span>}
+      </div>
+    </div>
+  );
+}
 
 interface UsageBucket { input: number; output: number; cost: number }
 interface UsageResponse {
@@ -1315,10 +1319,7 @@ function fmtCost(n: number): string {
   return `$${n.toFixed(2)}`;
 }
 
-function UsageSection({ sectionStyle, btnStyle, inputStyle, labelStyle }: {
-  sectionStyle: React.CSSProperties; btnStyle: React.CSSProperties;
-  inputStyle: React.CSSProperties; labelStyle: React.CSSProperties;
-}) {
+export function UsageSection({ sectionStyle, btnStyle, inputStyle, labelStyle }: SharedSettingsSectionProps) {
   const [data, setData] = useState<UsageResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState(false);
@@ -1364,13 +1365,13 @@ function UsageSection({ sectionStyle, btnStyle, inputStyle, labelStyle }: {
   ];
 
   return (
-    <div style={sectionStyle}>
+    <div className="haven-settings__card" style={sectionStyle}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
-        <h3 style={{ fontSize: '15px', fontWeight: 600, color: 'var(--haven-text)', margin: 0 }}>Token Usage & Cost</h3>
-        <button onClick={load} style={{ ...btnStyle, fontSize: '12px', padding: '4px 10px', background: 'var(--haven-card)', color: 'var(--haven-text-secondary)' }}>Refresh</button>
+        <h3 style={{ fontFamily: "Georgia, 'Times New Roman', serif", fontSize: '15px', fontWeight: 600, color: 'var(--haven-color-text)', margin: 0 }}>Token Usage & Cost</h3>
+        <button onClick={load} style={{ ...btnStyle, fontSize: '12px', padding: '4px 10px', background: 'var(--haven-color-surface-raised)', color: 'var(--haven-color-text-secondary)' }}>Refresh</button>
       </div>
 
-      {loading && <div style={{ fontSize: '13px', color: 'var(--haven-text-muted)' }}>Loading…</div>}
+      {loading && <div style={{ fontSize: '13px', color: 'var(--haven-color-text-muted)' }}>Loading…</div>}
 
       {!loading && data && (
         <>
@@ -1378,10 +1379,10 @@ function UsageSection({ sectionStyle, btnStyle, inputStyle, labelStyle }: {
             {periods.map(([label, key]) => {
               const b = data.totals[key];
               return (
-                <div key={key} style={{ background: 'var(--haven-card)', border: '1px solid var(--haven-border)', borderRadius: '8px', padding: '10px 12px' }}>
-                  <div style={{ fontSize: '11px', color: 'var(--haven-text-muted)', textTransform: 'uppercase', marginBottom: '4px' }}>{label}</div>
-                  <div style={{ fontSize: '18px', fontWeight: 700, color: 'var(--haven-text)' }}>{fmtCost(b.cost)}</div>
-                  <div style={{ fontSize: '11px', color: 'var(--haven-text-secondary)', marginTop: '2px' }}>
+                <div key={key} style={{ background: 'var(--haven-color-surface-raised)', border: '1px solid var(--haven-color-border)', borderRadius: '8px', padding: '10px 12px' }}>
+                  <div style={{ fontSize: '11px', color: 'var(--haven-color-text-muted)', textTransform: 'uppercase', marginBottom: '4px' }}>{label}</div>
+                  <div style={{ fontSize: '18px', fontWeight: 700, color: 'var(--haven-color-text)' }}>{fmtCost(b.cost)}</div>
+                  <div style={{ fontSize: '11px', color: 'var(--haven-color-text-secondary)', marginTop: '2px' }}>
                     {fmtTokens(b.input)} in · {fmtTokens(b.output)} out
                   </div>
                 </div>
@@ -1393,22 +1394,22 @@ function UsageSection({ sectionStyle, btnStyle, inputStyle, labelStyle }: {
             <div style={{ marginBottom: '12px' }}>
               <div style={{ ...labelStyle, marginBottom: '8px' }}>By model (all time)</div>
               {data.byModel.map((m, i) => (
-                <div key={i} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12px', padding: '4px 0', borderBottom: i < data.byModel.length - 1 ? '1px solid var(--haven-border)' : 'none' }}>
-                  <span style={{ color: 'var(--haven-text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '55%' }}>
-                    {m.model}{m.estimated && <span title="Estimated — provider did not report usage" style={{ color: 'var(--haven-text-muted)' }}> ~est</span>}
+                <div key={i} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12px', padding: '4px 0', borderBottom: i < data.byModel.length - 1 ? '1px solid var(--haven-color-border)' : 'none' }}>
+                  <span style={{ color: 'var(--haven-color-text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '55%' }}>
+                    {m.model}{m.estimated && <span title="Estimated — provider did not report usage" style={{ color: 'var(--haven-color-text-muted)' }}> ~est</span>}
                   </span>
-                  <span style={{ color: 'var(--haven-text-secondary)' }}>{fmtTokens(m.input + m.output)} · {fmtCost(m.cost)}</span>
+                  <span style={{ color: 'var(--haven-color-text-secondary)' }}>{fmtTokens(m.input + m.output)} · {fmtCost(m.cost)}</span>
                 </div>
               ))}
             </div>
           )}
 
           {data.byModel.length === 0 && (
-            <div style={{ fontSize: '13px', color: 'var(--haven-text-muted)', marginBottom: '12px' }}>No usage logged yet.</div>
+            <div style={{ fontSize: '13px', color: 'var(--haven-color-text-muted)', marginBottom: '12px' }}>No usage logged yet.</div>
           )}
 
           {!editing ? (
-            <button onClick={startEdit} style={{ ...btnStyle, fontSize: '12px', padding: '6px 14px', background: 'var(--haven-card)', color: 'var(--haven-text-secondary)' }}>Edit prices</button>
+            <button onClick={startEdit} style={{ ...btnStyle, fontSize: '12px', padding: '6px 14px', background: 'var(--haven-color-surface-raised)', color: 'var(--haven-color-text-secondary)' }}>Edit prices</button>
           ) : (
             <div>
               <div style={{ ...labelStyle, marginBottom: '8px' }}>Prices (USD per 1M tokens). Model is matched as a substring of the model id.</div>
@@ -1417,13 +1418,13 @@ function UsageSection({ sectionStyle, btnStyle, inputStyle, labelStyle }: {
                   <input value={r.model} placeholder="model" onChange={e => setRows(rs => rs.map((x, j) => j === i ? { ...x, model: e.target.value } : x))} style={{ ...inputStyle, flex: 2, padding: '6px 8px', fontSize: '12px' }} />
                   <input value={r.in} placeholder="in" inputMode="decimal" onChange={e => setRows(rs => rs.map((x, j) => j === i ? { ...x, in: e.target.value } : x))} style={{ ...inputStyle, flex: 1, padding: '6px 8px', fontSize: '12px' }} />
                   <input value={r.out} placeholder="out" inputMode="decimal" onChange={e => setRows(rs => rs.map((x, j) => j === i ? { ...x, out: e.target.value } : x))} style={{ ...inputStyle, flex: 1, padding: '6px 8px', fontSize: '12px' }} />
-                  <button onClick={() => setRows(rs => rs.filter((_, j) => j !== i))} style={{ ...btnStyle, padding: '4px 8px', fontSize: '12px', background: 'transparent', color: '#ef4444', border: '1px solid var(--haven-border)' }}>✕</button>
+                  <button onClick={() => setRows(rs => rs.filter((_, j) => j !== i))} style={{ ...btnStyle, padding: '4px 8px', fontSize: '12px', background: 'transparent', color: '#ef4444', border: '1px solid var(--haven-color-border)' }}>✕</button>
                 </div>
               ))}
               <div style={{ display: 'flex', gap: '8px', marginTop: '10px', flexWrap: 'wrap', alignItems: 'center' }}>
-                <button onClick={() => setRows(rs => [...rs, { model: '', in: '0', out: '0' }])} style={{ ...btnStyle, fontSize: '12px', padding: '6px 12px', background: 'var(--haven-card)', color: 'var(--haven-text-secondary)' }}>+ Add</button>
+                <button onClick={() => setRows(rs => [...rs, { model: '', in: '0', out: '0' }])} style={{ ...btnStyle, fontSize: '12px', padding: '6px 12px', background: 'var(--haven-color-surface-raised)', color: 'var(--haven-color-text-secondary)' }}>+ Add</button>
                 <button onClick={savePrices} style={{ ...btnStyle, fontSize: '12px', padding: '6px 14px' }}>Save</button>
-                <button onClick={() => setEditing(false)} style={{ ...btnStyle, fontSize: '12px', padding: '6px 12px', background: 'transparent', color: 'var(--haven-text-secondary)', border: '1px solid var(--haven-border)' }}>Cancel</button>
+                <button onClick={() => setEditing(false)} style={{ ...btnStyle, fontSize: '12px', padding: '6px 12px', background: 'transparent', color: 'var(--haven-color-text-secondary)', border: '1px solid var(--haven-color-border)' }}>Cancel</button>
                 {saveMsg && <span style={{ fontSize: '12px', color: saveMsg === 'Saved' ? '#4ade80' : '#f87171' }}>{saveMsg}</span>}
               </div>
             </div>
@@ -1487,21 +1488,21 @@ function SecuritySection({ sectionStyle, btnStyle }: { sectionStyle: React.CSSPr
   };
 
   return (
-    <div style={sectionStyle}>
-      <h3 style={{ fontSize: '15px', fontWeight: 600, color: 'var(--haven-text)', marginBottom: '8px' }}>Security</h3>
+    <div className="haven-settings__card" style={sectionStyle}>
+      <h3 style={{ fontFamily: "Georgia, 'Times New Roman', serif", fontSize: '15px', fontWeight: 600, color: 'var(--haven-color-text)', marginBottom: '8px' }}>Security</h3>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
         <span style={{
           width: 8, height: 8, borderRadius: '50%',
           background: secured ? '#22c55e' : '#ef4444',
           display: 'inline-block', flexShrink: 0,
         }} />
-        <span style={{ fontSize: '13px', color: 'var(--haven-text-secondary)' }}>
+        <span style={{ fontSize: '13px', color: 'var(--haven-color-text-secondary)' }}>
           {secured ? 'Secured with auth token' : 'Unsecured — anyone with your Worker URL can access your data'}
         </span>
       </div>
 
       {!secured && (
-        <button onClick={handleSecure} disabled={busy} style={{ ...btnStyle, background: 'var(--haven-accent)', color: 'white', border: 'none' }}>
+        <button onClick={handleSecure} disabled={busy} style={{ ...btnStyle, background: 'var(--haven-color-accent)', color: 'white', border: 'none' }}>
           {busy ? 'Securing...' : 'Secure Haven'}
         </button>
       )}
@@ -1510,8 +1511,8 @@ function SecuritySection({ sectionStyle, btnStyle }: { sectionStyle: React.CSSPr
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
             <code style={{
-              fontSize: '12px', color: 'var(--haven-text-muted)',
-              background: 'var(--haven-card)', padding: '4px 8px', borderRadius: 4,
+              fontSize: '12px', color: 'var(--haven-color-text-muted)',
+              background: 'var(--haven-color-surface-raised)', padding: '4px 8px', borderRadius: 4,
               cursor: 'pointer',
             }} onClick={() => setShowToken(!showToken)}>
               {showToken ? token : masked}
@@ -1598,20 +1599,20 @@ function CodexBridgeSection({ sectionStyle, btnStyle }: { sectionStyle: React.CS
   };
 
   return (
-    <div style={sectionStyle}>
-      <h3 style={{ fontSize: '15px', fontWeight: 600, color: 'var(--haven-text)', marginBottom: '8px' }}>Codex bridge</h3>
+    <div className="haven-settings__card" style={sectionStyle}>
+      <h3 style={{ fontFamily: "Georgia, 'Times New Roman', serif", fontSize: '15px', fontWeight: 600, color: 'var(--haven-color-text)', marginBottom: '8px' }}>Codex bridge</h3>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
         <span style={{
           width: 8, height: 8, borderRadius: '50%',
           background: configured ? '#22c55e' : '#ef4444',
           display: 'inline-block', flexShrink: 0,
         }} />
-        <span style={{ fontSize: '13px', color: 'var(--haven-text-secondary)' }}>
+        <span style={{ fontSize: '13px', color: 'var(--haven-color-text-secondary)' }}>
           {configured === null ? 'Status unavailable' : configured ? 'Configured ✓' : 'Not configured'}
         </span>
       </div>
 
-      <p style={{ fontSize: '11px', color: 'var(--haven-text-muted)', marginTop: 0, marginBottom: '12px' }}>
+      <p style={{ fontSize: '11px', color: 'var(--haven-color-text-muted)', marginTop: 0, marginBottom: '12px' }}>
         Your companion works inside one dedicated folder on your PC. Run the bridge installer there and paste this token.
       </p>
 
@@ -1619,9 +1620,9 @@ function CodexBridgeSection({ sectionStyle, btnStyle }: { sectionStyle: React.CS
         <div style={{ marginBottom: 12 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
             <code style={{
-              minWidth: 0, overflowWrap: 'anywhere', fontSize: '12px', color: 'var(--haven-text)',
-              background: 'var(--haven-card)', padding: '8px', borderRadius: 4,
-              border: '1px solid var(--haven-border)',
+              minWidth: 0, overflowWrap: 'anywhere', fontSize: '12px', color: 'var(--haven-color-text)',
+              background: 'var(--haven-color-surface-raised)', padding: '8px', borderRadius: 4,
+              border: '1px solid var(--haven-color-border)',
             }}>
               {pairingToken}
             </code>
@@ -1732,33 +1733,33 @@ function McpServersSection({ apiUrl }: { apiUrl: string }) {
     } finally { setDiscovering(null); }
   };
 
-  const sectionStyle = { marginBottom: '24px', padding: '16px', background: 'var(--haven-card)', borderRadius: '12px', border: '1px solid var(--haven-border)' };
-  const inputStyle: React.CSSProperties = { width: '100%', padding: '8px 12px', borderRadius: '8px', border: '1px solid var(--haven-border)', background: 'var(--haven-surface)', color: 'var(--haven-text)', fontSize: '13px', outline: 'none' };
+  const sectionStyle: React.CSSProperties = {};
+  const inputStyle: React.CSSProperties = { width: '100%', padding: '8px 12px', borderRadius: '8px', border: '1px solid var(--haven-color-border)', background: 'var(--haven-color-surface)', color: 'var(--haven-color-text)', fontSize: '13px', outline: 'none' };
 
   return (
-    <div style={sectionStyle}>
+    <div className="haven-settings__card" style={sectionStyle}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: expanded ? '12px' : 0 }}>
-        <h3 style={{ fontSize: '15px', fontWeight: 600, color: 'var(--haven-text)', margin: 0 }}>
-          MCP Servers {servers.length > 0 && <span style={{ fontSize: '11px', color: 'var(--haven-text-muted)', fontWeight: 400 }}>({servers.filter(s => s.enabled).length} active)</span>}
+        <h3 style={{ fontFamily: "Georgia, 'Times New Roman', serif", fontSize: '15px', fontWeight: 600, color: 'var(--haven-color-text)', margin: 0 }}>
+          MCP Servers {servers.length > 0 && <span style={{ fontSize: '11px', color: 'var(--haven-color-text-muted)', fontWeight: 400 }}>({servers.filter(s => s.enabled).length} active)</span>}
         </h3>
-        <button onClick={() => setExpanded(!expanded)} style={{ background: 'none', border: 'none', color: 'var(--haven-text-muted)', cursor: 'pointer', fontSize: '12px' }}>
+        <button onClick={() => setExpanded(!expanded)} style={{ background: 'none', border: 'none', color: 'var(--haven-color-text-muted)', cursor: 'pointer', fontSize: '12px' }}>
           {expanded ? 'Collapse' : 'Expand'}
         </button>
       </div>
 
       {expanded && (
         <>
-          <p style={{ fontSize: '11px', color: 'var(--haven-text-muted)', marginBottom: '12px', lineHeight: '1.4' }}>
+          <p style={{ fontSize: '11px', color: 'var(--haven-color-text-muted)', marginBottom: '12px', lineHeight: '1.4' }}>
             Connect Cloudflare Workers with /mcp endpoints. Your companion gets their tools automatically.
           </p>
 
           {/* Existing servers */}
           {servers.map(s => (
-            <div key={s.id} style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px', padding: '8px 10px', background: 'var(--haven-surface)', borderRadius: '8px', border: '1px solid var(--haven-border)' }}>
+            <div key={s.id} style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px', padding: '8px 10px', background: 'var(--haven-color-surface)', borderRadius: '8px', border: '1px solid var(--haven-color-border)' }}>
               <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: s.enabled ? '#4ade80' : '#6b7280', flexShrink: 0 }} />
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: '13px', color: 'var(--haven-text)', fontWeight: 500 }}>{s.name}</div>
-                <div style={{ fontSize: '10px', color: 'var(--haven-text-muted)', fontFamily: 'monospace', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.url}</div>
+                <div style={{ fontSize: '13px', color: 'var(--haven-color-text)', fontWeight: 500 }}>{s.name}</div>
+                <div style={{ fontSize: '10px', color: 'var(--haven-color-text-muted)', fontFamily: 'monospace', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.url}</div>
                 {toolCount[s.id] !== undefined && !discoverError[s.id] && (
                   <div style={{ fontSize: '10px', color: '#4ade80' }}>{toolCount[s.id]} tools discovered</div>
                 )}
@@ -1766,7 +1767,7 @@ function McpServersSection({ apiUrl }: { apiUrl: string }) {
                   <div style={{ fontSize: '10px', color: '#f87171', wordBreak: 'break-word' }}>{discoverError[s.id]}</div>
                 )}
               </div>
-              <button onClick={() => handleDiscover(s.id)} disabled={discovering === s.id} style={{ background: 'none', border: '1px solid var(--haven-border)', borderRadius: '6px', padding: '3px 8px', fontSize: '10px', color: 'var(--haven-text-muted)', cursor: 'pointer' }}>
+              <button onClick={() => handleDiscover(s.id)} disabled={discovering === s.id} style={{ background: 'none', border: '1px solid var(--haven-color-border)', borderRadius: '6px', padding: '3px 8px', fontSize: '10px', color: 'var(--haven-color-text-muted)', cursor: 'pointer' }}>
                 {discovering === s.id ? '...' : 'Test'}
               </button>
               <button onClick={() => handleToggle(s.id)} style={{ background: 'none', border: 'none', color: s.enabled ? '#4ade80' : '#6b7280', cursor: 'pointer', fontSize: '11px' }}>
@@ -1786,7 +1787,7 @@ function McpServersSection({ apiUrl }: { apiUrl: string }) {
             </div>
             <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
               <input type="password" value={key} onChange={e => setKey(e.target.value)} placeholder="API key (optional)" style={{ ...inputStyle, flex: 1 }} />
-              <button onClick={handleAdd} disabled={adding || !name.trim() || !url.trim()} style={{ padding: '8px 16px', borderRadius: '8px', border: 'none', background: 'var(--haven-accent)', color: 'white', fontSize: '12px', fontWeight: 600, cursor: 'pointer', opacity: (!name.trim() || !url.trim()) ? 0.5 : 1, whiteSpace: 'nowrap' }}>
+              <button onClick={handleAdd} disabled={adding || !name.trim() || !url.trim()} style={{ padding: '8px 16px', borderRadius: '8px', border: 'none', background: 'var(--haven-color-accent)', color: 'white', fontSize: '12px', fontWeight: 600, cursor: 'pointer', opacity: (!name.trim() || !url.trim()) ? 0.5 : 1, whiteSpace: 'nowrap' }}>
                 {adding ? '...' : '+ Add'}
               </button>
             </div>

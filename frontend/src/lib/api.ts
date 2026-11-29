@@ -4,6 +4,7 @@
 
 import type { Thread, Message, Companion, CompanionFile, Identity, ModelInfo } from './types';
 import { persistSet, persistRemove } from './storage';
+import { readCanonicalUserName } from './user-name';
 
 // Resolved per-call so SetupWizard/Settings changes to localStorage take effect
 // without a page reload. On native APKs this is the only way the user can
@@ -336,6 +337,9 @@ const PREF_KEYS = [
 
 export async function pullPreferences(): Promise<void> {
   try {
+    // Migrate the retired home-only greeting key before reconciliation so a
+    // legacy name is uploaded through the existing synced preference path.
+    readCanonicalUserName();
     const prefs = await get<Record<string, string>>('/api/preferences');
     const serverHasData = Object.keys(prefs).length > 0;
     if (serverHasData) {

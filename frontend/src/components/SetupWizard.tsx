@@ -15,6 +15,7 @@ export default function SetupWizard({ onComplete }: SetupWizardProps) {
   const [testingConnection, setTestingConnection] = useState(false);
   const [name, setName] = useState('');
   const [apiKey, setApiKey] = useState('');
+  const [apiProvider, setApiProvider] = useState<'auto' | 'nanogpt'>('auto');
   const [description, setDescription] = useState('');
   const [descFile, setDescFile] = useState('');
   const [appearance, setAppearance] = useState('');
@@ -62,7 +63,11 @@ export default function SetupWizard({ onComplete }: SetupWizardProps) {
     return { provider: 'openrouter', label: 'Unknown — defaulting to OpenRouter' };
   };
 
-  const detected = apiKey.trim() ? detectProvider(apiKey) : null;
+  const detected = apiKey.trim()
+    ? apiProvider === 'nanogpt'
+      ? { provider: 'nanogpt', label: 'NanoGPT' }
+      : detectProvider(apiKey)
+    : null;
 
   const handleGenerateToken = async () => {
     setSaving(true);
@@ -88,7 +93,10 @@ export default function SetupWizard({ onComplete }: SetupWizardProps) {
       await updateCompanion({ name: name.trim() });
       const settings: Record<string, string> = {};
       const key = apiKey.trim();
-      if (key.startsWith('hf_')) {
+      if (apiProvider === 'nanogpt') {
+        settings.nanogpt_key = key;
+        settings.provider = 'nanogpt';
+      } else if (key.startsWith('hf_')) {
         settings.custom_key = key;
         settings.custom_base_url = 'https://router.huggingface.co/v1';
         settings.provider = 'huggingface';
@@ -350,8 +358,25 @@ export default function SetupWizard({ onComplete }: SetupWizardProps) {
               Paste your API key
             </h2>
             <p style={{ fontSize: '13px', color: 'var(--haven-text-muted)', textAlign: 'center', marginBottom: '24px' }}>
-              We'll auto-detect the provider. Supports OpenRouter, Ollama, Hugging Face, OpenAI, Anthropic, Groq, xAI, and Google AI.
+              Choose NanoGPT explicitly, or let Haven detect supported key formats.
             </p>
+
+            <label htmlFor="setup-api-provider" style={{ display: 'block', color: 'var(--haven-text-secondary)', fontSize: '12px', marginBottom: '6px' }}>
+              Provider
+            </label>
+            <select
+              id="setup-api-provider"
+              value={apiProvider}
+              onChange={(e) => setApiProvider(e.target.value as 'auto' | 'nanogpt')}
+              style={{
+                width: '100%', minHeight: '44px', padding: '10px 12px', marginBottom: '12px',
+                borderRadius: '10px', background: 'var(--haven-card)', border: '1px solid var(--haven-border)',
+                color: 'var(--haven-text)', fontSize: '14px',
+              }}
+            >
+              <option value="auto">Auto-detect existing providers</option>
+              <option value="nanogpt">NanoGPT</option>
+            </select>
 
             <input
               type="password"
@@ -384,6 +409,8 @@ export default function SetupWizard({ onComplete }: SetupWizardProps) {
               <a href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--haven-accent)', textDecoration: 'none' }}>Groq</a>
               {' · '}
               <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--haven-accent)', textDecoration: 'none' }}>OpenAI</a>
+              {' · '}
+              <a href="https://nano-gpt.com/api" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--haven-accent)', textDecoration: 'none' }}>NanoGPT</a>
             </p>
 
             <div style={{ display: 'flex', gap: '8px', marginTop: '20px' }}>

@@ -24,6 +24,7 @@ const PROVIDER_EMOJI: Record<string, string> = {
   groq: '⚡',
   xai: '🌀',
   moonshot: '🌙',
+  nanogpt: '🤖',
   custom: '🛠️',
   codex: '🛠️',
 };

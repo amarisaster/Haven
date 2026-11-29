@@ -1,0 +1,1162 @@
+.haven-surface {
+  background: var(--haven-color-surface);
+  border: 1px solid var(--haven-color-border);
+  border-radius: var(--haven-radius-md);
+  color: var(--haven-color-text);
+  box-shadow: var(--haven-shadow-card);
+}
+
+.haven-surface--interactable {
+  cursor: pointer;
+  font: inherit;
+  text-align: inherit;
+  transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+}
+
+.haven-surface--interactable:hover {
+  border-color: var(--haven-color-border-strong);
+  transform: translateY(-1px);
+}
+
+.haven-surface--interactable:focus-visible,
+.haven-icon-button:focus-visible,
+.haven-bottom-nav__item:focus-visible {
+  outline: 3px solid var(--haven-focus-ring);
+  outline-offset: 3px;
+}
+
+.haven-surface--selected {
+  background: var(--haven-color-surface-raised);
+  border-color: var(--haven-color-accent);
+  box-shadow: var(--haven-shadow-selected);
+}
+
+.haven-avatar {
+  position: relative;
+  display: inline-grid;
+  flex: 0 0 auto;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid var(--haven-color-border);
+  border-radius: var(--haven-radius-round);
+  background: var(--haven-color-surface-raised);
+  color: var(--haven-color-text-secondary);
+}
+
+.haven-avatar--sm { width: 36px; height: 36px; font-size: 15px; }
+.haven-avatar--md { width: 48px; height: 48px; font-size: 19px; }
+.haven-avatar--lg { width: 64px; height: 64px; font-size: 25px; }
+
+.haven-avatar__fallback { font-weight: 650; line-height: 1; }
+.haven-avatar__media { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+
+.haven-icon-button {
+  display: inline-grid;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  padding: 0;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: var(--haven-radius-sm);
+  background: transparent;
+  color: var(--haven-color-text-secondary);
+  cursor: pointer;
+  font: inherit;
+  transition: background 160ms ease, border-color 160ms ease, color 160ms ease;
+}
+
+.haven-icon-button:hover {
+  border-color: var(--haven-color-border);
+  background: var(--haven-color-surface);
+  color: var(--haven-color-text);
+}
+
+.haven-app-shell {
+  --haven-nav-height: 72px;
+  --haven-nav-offset: 12px;
+  --haven-nav-clearance: calc(var(--haven-nav-height) + var(--haven-nav-offset) + 20px + env(safe-area-inset-bottom));
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--haven-color-canvas);
+}
+
+.haven-app-shell__content {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding-bottom: var(--haven-nav-clearance);
+  overflow: hidden;
+}
+
+.haven-scroll-end-spacer { display: none; }
+
+.haven-bottom-nav {
+  position: absolute;
+  right: max(12px, env(safe-area-inset-right));
+  bottom: calc(var(--haven-nav-offset) + env(safe-area-inset-bottom));
+  left: max(12px, env(safe-area-inset-left));
+  z-index: 40;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.haven-bottom-nav__tray {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: 100%;
+  min-height: var(--haven-nav-height);
+  padding: 6px;
+  border: 1px solid var(--haven-color-border);
+  border-color: transparent;
+  border-radius: 26px;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  pointer-events: auto;
+}
+
+.haven-bottom-nav__item {
+  position: relative;
+  display: flex;
+  min-width: 64px;
+  min-height: 58px;
+  padding: 7px 12px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  border: 1px solid transparent;
+  border-radius: 20px;
+  background: transparent;
+  color: var(--haven-color-text-muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 650;
+  transition: background 160ms ease, border-color 160ms ease, color 160ms ease, transform 160ms ease;
+}
+
+.haven-bottom-nav__item:hover {
+  color: var(--haven-color-text-secondary);
+}
+
+.haven-bottom-nav__item--active {
+  border-color: rgba(232, 164, 184, 0.2);
+  background: linear-gradient(145deg, rgba(112, 44, 68, 0.55), rgba(62, 28, 42, 0.72));
+  box-shadow: inset 0 1px rgba(255, 255, 255, 0.05), 0 8px 22px rgba(74, 20, 41, 0.22);
+  color: var(--haven-color-accent-soft);
+}
+
+.haven-chat-list {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 92% 0%, rgba(130, 45, 73, 0.2), transparent 34%),
+    var(--haven-color-canvas);
+  color: var(--haven-color-text);
+}
+
+.haven-chat-list__header {
+  display: flex;
+  width: 100%;
+  max-width: 960px;
+  padding: 8px 24px;
+  margin: 0 auto;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.haven-chat-list__summary,
+.haven-chat-list__companion,
+.haven-chat-thread,
+.haven-chat-thread__title-row {
+  display: flex;
+  align-items: center;
+}
+
+.haven-chat-list__summary { justify-content: space-between; gap: 12px; }
+.haven-chat-list__new:focus-visible,
+.haven-chat-switcher__item:focus-visible,
+.haven-chat-thread__content:focus-visible,
+.haven-chat-thread__more:focus-visible,
+.haven-chat-thread__menu button:focus-visible {
+  outline: 3px solid var(--haven-focus-ring);
+  outline-offset: 2px;
+}
+
+.haven-chat-switcher {
+  --haven-chat-switcher-gap: 8px;
+  --haven-tools-slot-width: 28px;
+  --haven-tools-hit-extension: 8px;
+  display: flex;
+  width: calc(100% + 48px);
+  margin-left: -24px;
+  margin-right: -24px;
+  padding: 2px 0 4px var(--haven-tools-hit-extension);
+  gap: var(--haven-chat-switcher-gap);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.haven-chat-switcher::-webkit-scrollbar { display: none; }
+.haven-chat-switcher__entry { flex: 0 0 auto; }
+.haven-chat-switcher__tools {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  width: var(--haven-tools-slot-width);
+  min-width: var(--haven-tools-slot-width);
+  height: 44px;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  border-radius: var(--haven-radius-sm);
+  background: transparent;
+  color: var(--haven-color-text-secondary);
+  cursor: pointer;
+  font: inherit;
+}
+.haven-chat-switcher__tools::before {
+  position: absolute;
+  top: 0;
+  right: calc(-1 * var(--haven-tools-hit-extension));
+  bottom: 0;
+  left: calc(-1 * var(--haven-tools-hit-extension));
+  content: '';
+}
+.haven-chat-switcher__tools-icon { position: relative; display: block; pointer-events: none; }
+.haven-chat-switcher__tools:hover { color: var(--haven-color-text); }
+
+.haven-chat-switcher__item {
+  display: inline-flex;
+  min-width: 58px;
+  min-height: 66px;
+  padding: 5px 7px;
+  flex: 0 0 auto;
+  align-items: center;
+  flex-direction: column;
+  gap: 4px;
+  border: 1px solid transparent;
+  border-radius: var(--haven-radius-sm);
+  background: transparent;
+  color: var(--haven-color-text-muted);
+  cursor: pointer;
+  font: inherit;
+}
+
+.haven-chat-switcher__item--active {
+  border-color: var(--haven-color-border-strong);
+  background: var(--haven-color-accent-wash);
+  color: var(--haven-color-text);
+}
+
+.haven-chat-switcher__item--active .haven-avatar { border-color: var(--haven-color-accent); }
+.haven-chat-switcher__name {
+  max-width: 72px;
+  overflow: hidden;
+  font-size: 10px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.haven-chat-list__summary {
+  min-height: 82px;
+  padding: 10px 12px;
+  border: 1px solid var(--haven-color-border);
+  border-radius: var(--haven-radius-md);
+  background: var(--haven-color-surface);
+}
+
+.haven-chat-list__companion { min-width: 0; gap: 12px; }
+.haven-chat-list__companion strong {
+  overflow: hidden;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 22px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.haven-chat-list__new {
+  min-width: 76px;
+  min-height: 44px;
+  padding: 8px 15px;
+  border: 1px solid rgba(232, 164, 184, 0.25);
+  border-radius: var(--haven-radius-sm);
+  background: var(--haven-color-accent-wash);
+  color: var(--haven-color-accent-soft);
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 750;
+}
+
+.haven-chat-list__scroll {
+  width: 100%;
+  max-width: 960px;
+  min-height: 0;
+  padding: 0 24px;
+  margin: 0 auto;
+  flex: 1 1 auto;
+  overflow-y: auto;
+}
+
+.haven-chat-list__loading,
+.haven-chat-list__empty {
+  display: flex;
+  min-height: 180px;
+  align-items: center;
+  justify-content: center;
+}
+.haven-chat-list__loading { padding: 40px; }
+.haven-chat-list__spinner {
+  width: 24px;
+  height: 24px;
+  border: 2px solid var(--haven-color-accent);
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: haven-chat-spin 0.8s linear infinite;
+}
+@keyframes haven-chat-spin { to { transform: rotate(360deg); } }
+
+.haven-chat-list__empty {
+  padding: 40px 20px;
+  flex-direction: column;
+  text-align: center;
+}
+.haven-chat-list__empty p { margin: 0 0 5px; font-size: 15px; }
+.haven-chat-list__empty span { color: var(--haven-color-text-muted); font-size: 12px; }
+.haven-chat-list__threads { padding-bottom: 8px; }
+
+.haven-chat-thread {
+  position: relative;
+  min-height: 76px;
+  padding: 14px 10px 14px 16px;
+  gap: 10px;
+  border-bottom: 1px solid var(--haven-color-border);
+  cursor: pointer;
+}
+.haven-chat-thread:hover { background: var(--haven-color-surface); }
+.haven-chat-thread--editing { cursor: default; }
+.haven-chat-thread__content { min-width: 0; flex: 1; outline: 0; }
+.haven-chat-thread__title-row { min-width: 0; gap: 7px; }
+.haven-chat-thread__title {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.haven-chat-thread__privacy {
+  padding: 2px 5px;
+  flex: 0 0 auto;
+  border: 1px solid var(--haven-color-border);
+  border-radius: 5px;
+  color: var(--haven-color-text-muted);
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.haven-chat-thread__time {
+  display: block;
+  margin-top: 6px;
+  color: var(--haven-color-text-muted);
+  font-size: 11px;
+}
+.haven-chat-thread__rename {
+  width: 100%;
+  min-height: 38px;
+  padding: 6px 9px;
+  border: 1px solid var(--haven-color-accent);
+  border-radius: var(--haven-radius-sm);
+  outline: 0;
+  background: var(--haven-color-surface-raised);
+  color: var(--haven-color-text);
+  font: inherit;
+  font-size: 14px;
+}
+.haven-chat-thread__menu-wrap { position: relative; flex: 0 0 auto; }
+.haven-chat-thread__more {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  border-radius: var(--haven-radius-sm);
+  background: transparent;
+  color: var(--haven-color-text-muted);
+  cursor: pointer;
+}
+.haven-chat-thread__more:hover { background: var(--haven-color-accent-wash); color: var(--haven-color-text); }
+.haven-chat-thread__menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 10;
+  min-width: 154px;
+  padding: 4px;
+  border: 1px solid var(--haven-color-border);
+  border-radius: var(--haven-radius-sm);
+  background: var(--haven-color-surface-raised);
+  box-shadow: var(--haven-shadow-card);
+}
+.haven-chat-thread__menu button {
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--haven-color-text);
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+}
+.haven-chat-thread__menu button:hover { background: var(--haven-color-accent-wash); }
+.haven-chat-thread__menu .haven-chat-thread__delete { color: #f87171; }
+
+.haven-tools-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  padding: 18px max(16px, env(safe-area-inset-right)) calc(18px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  align-items: flex-end;
+  justify-content: center;
+  background: rgba(8, 5, 6, 0.66);
+}
+.haven-tools-sheet__dialog {
+  width: min(100%, 560px);
+  max-height: min(82vh, 760px);
+  padding: 16px;
+  overflow-y: auto;
+  border: 1px solid var(--haven-color-border-strong);
+  border-radius: 20px;
+  outline: 0;
+  background: var(--haven-color-surface-raised);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.48);
+}
+.haven-tools-sheet__header { display: flex; min-height: 44px; align-items: center; justify-content: space-between; gap: 12px; }
+.haven-tools-sheet__header h2 { margin: 0; font-family: Georgia, 'Times New Roman', serif; font-size: 23px; font-weight: 500; }
+.haven-tools-sheet__close {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--haven-radius-sm);
+  background: transparent;
+  color: var(--haven-color-text-secondary);
+  cursor: pointer;
+  font: inherit;
+  font-size: 25px;
+}
+.haven-tools-sheet__actions { display: grid; padding-top: 10px; gap: 8px; }
+.haven-tools-sheet__actions button {
+  min-height: 48px;
+  padding: 10px 14px;
+  border: 1px solid var(--haven-color-border);
+  border-radius: var(--haven-radius-sm);
+  background: var(--haven-color-surface);
+  color: var(--haven-color-text);
+  cursor: pointer;
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+}
+.haven-tools-sheet__content { padding-top: 12px; }
+.haven-chat-switcher__tools:focus-visible,
+.haven-tools-sheet__close:focus-visible,
+.haven-tools-sheet__actions button:focus-visible { outline: 3px solid var(--haven-focus-ring); outline-offset: 2px; }
+
+.haven-home {
+  --haven-home-resume-padding: 22px;
+  --haven-home-resume-gap: 20px;
+  --haven-home-resume-radius: 28px;
+  --haven-home-resume-avatar-size: 88px;
+  --haven-home-card-padding: 18px;
+  --haven-home-card-gap: 16px;
+  --haven-home-card-radius: 27px;
+  --haven-home-avatar-size: 78px;
+  --haven-home-avatar-radius: 23px;
+  --haven-home-portrait-radius: 27px;
+  --haven-home-add-size: 82px;
+  --haven-home-add-radius: 25px;
+  position: relative;
+  height: 100%;
+  padding: 28px 18px 46px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  background:
+    radial-gradient(circle at 84% 2%, rgba(130, 45, 73, 0.28), transparent 33%),
+    radial-gradient(circle at -14% 36%, rgba(113, 42, 65, 0.17), transparent 31%),
+    linear-gradient(180deg, rgba(32, 12, 20, 0.28), transparent 28%),
+    var(--haven-color-canvas);
+  color: var(--haven-color-text);
+  isolation: isolate;
+}
+
+.haven-home::before {
+  position: absolute;
+  top: -130px;
+  left: 50%;
+  z-index: -1;
+  width: min(720px, 115vw);
+  height: 390px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(105, 35, 60, 0.18), transparent 68%);
+  filter: blur(16px);
+  content: '';
+  transform: translateX(-30%);
+  pointer-events: none;
+}
+
+.haven-home__content { width: 100%; max-width: 980px; margin: 0 auto; }
+.haven-home__header { margin-bottom: 42px; }
+
+.haven-home__brand-row {
+  display: flex;
+  min-height: 30px;
+  align-items: center;
+}
+
+.haven-home__brand {
+  position: relative;
+  color: var(--haven-color-accent-soft);
+  font-size: 15px;
+  font-weight: 780;
+  letter-spacing: 0.22em;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.haven-home__welcome {
+  position: relative;
+  display: flex;
+  min-height: 160px;
+  margin-top: 34px;
+  padding: 26px 0 32px;
+  align-items: flex-end;
+  overflow: hidden;
+  border-bottom: 1px solid rgba(232, 164, 184, 0.13);
+}
+
+.haven-home__welcome-glow {
+  position: absolute;
+  top: 2px;
+  right: -20px;
+  width: 170px;
+  height: 150px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(177, 70, 105, 0.24), transparent 68%);
+  filter: blur(12px);
+  pointer-events: none;
+}
+
+.haven-home__eyebrow {
+  margin: 0 0 10px;
+  color: var(--haven-color-accent-soft);
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.haven-home__title {
+  position: relative;
+  max-width: 820px;
+  margin: 0;
+  color: #f7f0ed;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: clamp(42px, 11vw, 68px);
+  font-weight: 500;
+  letter-spacing: -0.045em;
+  line-height: 0.98;
+}
+
+.haven-home__status {
+  min-height: 120px;
+  padding: 30px 0;
+  color: var(--haven-color-text-muted);
+  font-size: 13px;
+}
+.haven-home__status--error { color: var(--haven-color-danger); }
+.haven-home__section + .haven-home__section { margin-top: 42px; }
+
+.haven-home__section-heading { display: flex; margin-bottom: 16px; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; }
+.haven-home__section-heading h2 {
+  margin: 0;
+  color: #f3ebe7;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: clamp(27px, 6vw, 36px);
+  font-weight: 520;
+  letter-spacing: -0.03em;
+}
+
+.haven-home__count {
+  color: var(--haven-color-text-muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.haven-home__section-actions { display: flex; margin-left: auto; align-items: center; gap: 8px; }
+.haven-home__edit {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--haven-color-border);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--haven-color-accent-soft);
+  cursor: pointer;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.haven-resume {
+  display: flex;
+  width: 100%;
+  min-height: 154px;
+  padding: var(--haven-home-resume-padding);
+  align-items: center;
+  gap: var(--haven-home-resume-gap);
+  overflow: hidden;
+  border-radius: var(--haven-home-resume-radius);
+  background:
+    radial-gradient(circle at 8% 18%, rgba(166, 61, 98, 0.22), transparent 35%),
+    linear-gradient(118deg, rgba(84, 35, 50, 0.58), rgba(30, 24, 23, 0.94) 64%),
+    var(--haven-color-surface);
+  box-shadow: 0 24px 54px rgba(0, 0, 0, 0.3), inset 0 1px rgba(255, 255, 255, 0.04);
+  text-align: left;
+}
+
+.haven-resume .haven-avatar {
+  width: var(--haven-home-resume-avatar-size);
+  height: var(--haven-home-resume-avatar-size);
+  border: 1px solid rgba(232, 164, 184, 0.32);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.34);
+}
+
+.haven-resume--placeholder,
+.haven-resume--quiet {
+  border: 1px solid var(--haven-color-border);
+  box-shadow: var(--haven-shadow-card);
+  color: var(--haven-color-text-muted);
+  font-size: 13px;
+}
+
+.haven-resume--placeholder { background: linear-gradient(100deg, var(--haven-color-surface), var(--haven-color-surface-raised), var(--haven-color-surface)); background-size: 220% 100%; animation: haven-shimmer 1.7s ease infinite; }
+.haven-resume--quiet { min-height: 112px; background: rgba(35, 26, 27, 0.78); }
+
+.haven-resume__quiet-icon { display: grid; width: 42px; height: 42px; flex: 0 0 auto; place-items: center; border-radius: 14px; background: var(--haven-color-accent-wash); color: var(--haven-color-accent-soft); font-size: 18px; }
+.haven-resume--quiet strong, .haven-resume--quiet small { display: block; }
+.haven-resume--quiet strong { margin-bottom: 4px; color: var(--haven-color-text-secondary); font-size: 13px; }
+.haven-resume--quiet small { font-size: 11px; }
+.haven-resume__body { display: flex; min-width: 0; flex: 1; flex-direction: column; }
+.haven-resume__label { margin-bottom: 8px; color: var(--haven-color-accent-soft); font-size: 11px; font-weight: 760; letter-spacing: 0.1em; text-transform: uppercase; }
+.haven-resume__title { overflow: hidden; color: var(--haven-color-text); font-size: clamp(20px, 5vw, 28px); font-weight: 650; letter-spacing: -0.025em; text-overflow: ellipsis; white-space: nowrap; }
+.haven-resume__meta { display: flex; margin-top: 13px; align-items: center; flex-wrap: wrap; gap: 9px; color: var(--haven-color-text-muted); font-size: 12px; }
+
+.haven-private-badge { display: inline-flex; padding: 3px 7px; align-items: center; border: 1px solid var(--haven-color-border); border-radius: var(--haven-radius-round); color: var(--haven-color-text-secondary); font-size: 9px; font-weight: 650; }
+.haven-resume__arrow { margin-left: auto; color: var(--haven-color-accent-soft); font-size: 32px; font-weight: 300; }
+
+.haven-home__companions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  width: 100%;
+  padding: 2px;
+  overflow: visible;
+}
+
+.haven-home__edit:focus-visible,
+.haven-home__companion--arranging:focus-visible { outline: 3px solid var(--haven-focus-ring); outline-offset: 2px; }
+.haven-home__arrange-instructions,
+.haven-home__arrange-status { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.haven-home__companion,
+.haven-home__add {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 224px;
+  padding: var(--haven-home-card-padding);
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: var(--haven-home-card-gap);
+  overflow: hidden;
+  border-radius: var(--haven-home-card-radius);
+  color: inherit;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.haven-home__companions--arranging .haven-home__companion { touch-action: none; }
+.haven-home__companion--arranging { cursor: grab; }
+.haven-home__companion--dragging { z-index: 2; border-color: var(--haven-color-accent); box-shadow: var(--haven-shadow-selected); cursor: grabbing; transform: scale(1.015); }
+
+.haven-home__companion::before {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 90% 5%, rgba(174, 67, 102, 0.19), transparent 38%),
+    linear-gradient(150deg, rgba(78, 37, 48, 0.5), rgba(30, 25, 24, 0.92) 68%);
+  content: '';
+  pointer-events: none;
+}
+
+.haven-home__companion:nth-child(3n + 2)::before {
+  background:
+    radial-gradient(circle at 92% 6%, rgba(111, 86, 159, 0.2), transparent 40%),
+    linear-gradient(150deg, rgba(54, 42, 68, 0.5), rgba(29, 25, 25, 0.94) 70%);
+}
+
+.haven-home__companion:nth-child(3n)::before {
+  background:
+    radial-gradient(circle at 90% 5%, rgba(169, 107, 54, 0.18), transparent 40%),
+    linear-gradient(150deg, rgba(72, 48, 34, 0.48), rgba(30, 25, 24, 0.94) 70%);
+}
+
+.haven-home__companion > * { position: relative; }
+
+.haven-home__companion-portrait {
+  display: inline-flex;
+  padding: 3px;
+  border: 1px solid rgba(232, 164, 184, 0.24);
+  border-radius: var(--haven-home-portrait-radius);
+  background: rgba(14, 10, 11, 0.34);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.32);
+}
+
+.haven-home__companion .haven-avatar {
+  width: var(--haven-home-avatar-size);
+  height: var(--haven-home-avatar-size);
+  border: 0;
+  border-radius: var(--haven-home-avatar-radius);
+}
+
+.haven-home__companion-copy { position: relative; display: flex; min-width: 0; width: 100%; flex: 1; flex-direction: column; gap: 7px; }
+.haven-home__companion-copy strong { overflow: hidden; width: 100%; font-size: clamp(16px, 4.5vw, 21px); font-weight: 700; letter-spacing: -0.025em; text-overflow: ellipsis; white-space: nowrap; }
+.haven-home__companion-copy small { color: var(--haven-color-text-muted); font-size: 11px; line-height: 1.4; }
+.haven-home__companion-arrow { position: absolute; right: 17px; bottom: 16px; color: var(--haven-color-accent-soft); font-size: 21px; }
+.haven-home__add { border-style: dashed; background: linear-gradient(145deg, rgba(49, 31, 37, 0.48), rgba(24, 21, 20, 0.64)); box-shadow: none; color: var(--haven-color-text-secondary); }
+.haven-home__add--disabled { opacity: 0.48; cursor: default; }
+
+.haven-home__add-icon { display: grid; width: var(--haven-home-add-size); height: var(--haven-home-add-size); flex: 0 0 auto; place-items: center; border: 1px solid rgba(232, 164, 184, 0.16); border-radius: var(--haven-home-add-radius); background: var(--haven-color-accent-wash); color: var(--haven-color-accent-soft); font-size: 32px; line-height: 1; }
+
+@keyframes haven-shimmer { 0% { background-position: 100% 0; } 100% { background-position: -100% 0; } }
+
+@media (max-width: 350px) {
+  .haven-home__companions { grid-template-columns: minmax(0, 1fr); }
+  .haven-home__companion,
+  .haven-home__add { min-height: 176px; }
+}
+
+@media (max-width: 619px) {
+  .haven-app-shell {
+    --haven-nav-height: 48px;
+    --haven-nav-offset: 14px;
+  }
+
+  .haven-app-shell__content { padding-bottom: 0; }
+  .haven-scroll-end-spacer {
+    display: block;
+    height: var(--haven-nav-clearance);
+    flex: 0 0 auto;
+  }
+
+  .haven-bottom-nav {
+    right: 16px;
+    bottom: calc(14px + env(safe-area-inset-bottom));
+    left: 16px;
+  }
+
+  .haven-bottom-nav__tray {
+    width: 100%;
+    max-width: 512px;
+    min-height: 48px;
+    padding: 2px 8px;
+    border-color: rgba(242, 181, 201, 0.55);
+    border-radius: 12px;
+    background: var(--haven-color-surface);
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .haven-bottom-nav__item {
+    min-width: 0;
+    min-height: 44px;
+    padding: 4px;
+    gap: 2px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    font-size: 12px;
+    line-height: 1.25;
+    white-space: nowrap;
+  }
+
+  .haven-bottom-nav__item svg { width: 20px; height: 20px; }
+  .haven-bottom-nav__item--active {
+    border-radius: 8px;
+    background: rgba(126, 54, 77, 0.85);
+    box-shadow: 0 0 6px rgba(201, 126, 155, 0.25);
+    color: #fff;
+  }
+
+  .haven-chat-list__header {
+    padding: 4px 16px 6px;
+    gap: 4px;
+  }
+  .haven-chat-switcher { width: calc(100% + 32px); margin-left: -16px; margin-right: -16px; padding: 0 0 0 var(--haven-tools-hit-extension); }
+  .haven-chat-switcher__item { min-height: 60px; padding: 3px 6px; }
+  .haven-chat-list__summary { min-height: 68px; padding: 8px 10px; }
+  .haven-chat-list__summary .haven-avatar { width: 48px; height: 48px; }
+  .haven-chat-list__companion { gap: 9px; }
+  .haven-chat-list__companion strong { font-size: 19px; }
+  .haven-chat-list__scroll { padding: 0 16px; }
+  .haven-chat-thread { min-height: 68px; padding: 11px 2px 11px 10px; }
+
+  .haven-home {
+    --haven-home-resume-padding: 14px;
+    --haven-home-resume-gap: 12px;
+    --haven-home-resume-radius: 20px;
+    --haven-home-resume-avatar-size: 60px;
+    --haven-home-card-padding: 10px;
+    --haven-home-card-gap: 8px;
+    --haven-home-card-radius: 20px;
+    --haven-home-avatar-size: 48px;
+    --haven-home-avatar-radius: 15px;
+    --haven-home-portrait-radius: 16px;
+    --haven-home-add-size: 48px;
+    --haven-home-add-radius: 15px;
+    padding: 12px 16px 24px;
+  }
+  .haven-home__header { margin-bottom: 12px; }
+  .haven-home__brand-row { min-height: 18px; }
+  .haven-home__brand { font-size: 14px; }
+
+  .haven-home__welcome {
+    min-height: 0;
+    margin-top: 0;
+    padding: 4px 0 8px;
+  }
+
+  .haven-home__eyebrow { margin-bottom: 7px; font-size: 10px; }
+  .haven-home__title { font-size: clamp(28px, 7.5vw, 34px); line-height: 1.04; }
+  .haven-home__section + .haven-home__section { margin-top: 20px; }
+  .haven-home__section-heading { margin-bottom: 10px; }
+  .haven-home__section-heading h2 { font-size: clamp(21px, 5.8vw, 25px); }
+
+  .haven-resume {
+    min-height: 104px;
+  }
+
+  .haven-resume--quiet { min-height: 88px; }
+  .haven-resume__label { margin-bottom: 5px; font-size: 9px; }
+  .haven-resume__title { font-size: clamp(16px, 4.3vw, 19px); }
+  .haven-resume__meta { margin-top: 7px; gap: 6px; font-size: 11px; }
+  .haven-resume__arrow { font-size: 23px; }
+
+  .haven-home__companions { gap: 8px; padding: 0; }
+  .haven-home__companion,
+  .haven-home__add {
+    min-height: 128px;
+  }
+
+  .haven-home__companion-portrait { padding: 2px; }
+  .haven-home__companion-copy { gap: 3px; }
+  .haven-home__companion-copy strong { font-size: clamp(14px, 4vw, 16px); }
+  .haven-home__companion-copy small { font-size: 10px; }
+  .haven-home__companion-arrow { right: 13px; bottom: 12px; font-size: 18px; }
+  .haven-home__add-icon { font-size: 22px; }
+}
+
+.haven-settings {
+  --haven-settings-card-padding: 22px;
+  --haven-settings-card-gap: 18px;
+  width: 100%;
+  height: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 24px 24px 48px;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  background:
+    radial-gradient(circle at 88% 0%, var(--haven-color-accent-wash), transparent 300px),
+    var(--haven-color-canvas);
+  color: var(--haven-color-text);
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
+}
+
+.haven-settings__header {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  margin-bottom: 28px;
+  padding: 0 4px 22px;
+  border-bottom: 1px solid var(--haven-color-border-strong);
+  position: relative;
+}
+
+.haven-settings__header::after {
+  content: '';
+  position: absolute;
+  bottom: -1px;
+  left: 4px;
+  width: 72px;
+  height: 2px;
+  border-radius: var(--haven-radius-round);
+  background: var(--haven-color-accent);
+  box-shadow: 0 0 14px var(--haven-color-accent-wash);
+}
+
+.haven-settings__title {
+  margin: 0;
+  color: var(--haven-color-text);
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: clamp(34px, 6vw, 46px);
+  font-weight: 700;
+  line-height: 1.02;
+  letter-spacing: -0.035em;
+}
+
+.haven-settings__card {
+  min-width: 0;
+  margin-bottom: var(--haven-settings-card-gap);
+  padding: var(--haven-settings-card-padding);
+  overflow: hidden;
+  border: 1px solid var(--haven-color-border-strong);
+  border-radius: var(--haven-radius-md);
+  background:
+    linear-gradient(145deg, color-mix(in srgb, var(--haven-color-surface-raised) 94%, var(--haven-color-accent-wash)), var(--haven-color-surface-raised));
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.3), inset 0 1px rgba(255, 255, 255, 0.025);
+  overflow-wrap: anywhere;
+}
+
+.haven-settings .haven-settings__card h3 {
+  color: var(--haven-color-text) !important;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 17px !important;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+
+.haven-settings .haven-settings__card h3::after {
+  content: '';
+  display: block;
+  width: 32px;
+  height: 2px;
+  margin-top: 8px;
+  border-radius: var(--haven-radius-round);
+  background: color-mix(in srgb, var(--haven-color-accent) 74%, transparent);
+}
+
+.haven-settings .haven-settings__card h4 {
+  color: var(--haven-color-text);
+  font-family: Georgia, 'Times New Roman', serif;
+}
+
+.haven-settings button {
+  min-height: 44px;
+  padding: 9px 18px;
+  border: 1px solid transparent;
+  border-radius: var(--haven-radius-sm);
+  background: var(--haven-color-accent);
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: border-color 150ms ease, filter 150ms ease, transform 150ms ease;
+}
+
+.haven-settings button:not(:disabled):hover {
+  filter: brightness(1.08);
+}
+
+.haven-settings button:not(:disabled):active {
+  transform: translateY(1px);
+}
+
+.haven-settings button:disabled {
+  cursor: not-allowed;
+  opacity: 0.58;
+}
+
+.haven-settings .haven-settings__media-delete {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  z-index: 1;
+  display: grid;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: transparent;
+  box-shadow: none;
+  cursor: pointer;
+  filter: none;
+  transform: none;
+}
+
+.haven-settings .haven-settings__media-delete::before {
+  content: '×';
+  position: absolute;
+  top: -16px;
+  right: -16px;
+  display: grid;
+  width: 20px;
+  height: 20px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--haven-color-danger);
+  color: #fff;
+  box-shadow: 0 2px 7px rgba(0, 0, 0, 0.38);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  pointer-events: none;
+}
+
+.haven-settings .haven-settings__media-delete:not(:disabled):hover,
+.haven-settings .haven-settings__media-delete:not(:disabled):active {
+  filter: none;
+  transform: none;
+}
+
+.haven-settings select,
+.haven-settings textarea,
+.haven-settings input:not([type='checkbox']):not([type='radio']):not([type='file']):not([type='range']):not([type='color']) {
+  min-height: 44px;
+  padding: 10px 12px !important;
+  border: 1px solid var(--haven-color-border-strong) !important;
+  border-radius: var(--haven-radius-sm) !important;
+  background: var(--haven-color-surface) !important;
+  color: var(--haven-color-text) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.025);
+  font: inherit;
+  font-size: 14px;
+}
+
+.haven-settings input,
+.haven-settings select,
+.haven-settings textarea {
+  min-width: 0;
+}
+
+.haven-settings input[type='color'] {
+  min-height: 44px;
+  min-width: 44px;
+  width: 44px;
+}
+
+.haven-settings input[type='range'] {
+  min-height: 44px;
+}
+
+.haven-settings label:has(> input[type='file']) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  border-color: var(--haven-color-border-strong) !important;
+  background: color-mix(in srgb, var(--haven-color-surface) 74%, var(--haven-color-accent-wash)) !important;
+}
+
+.haven-settings a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.haven-settings :is(button, a, input, select, textarea):focus-visible {
+  outline: 2px solid var(--haven-focus-ring);
+  outline-offset: 2px;
+}
+
+@media (max-width: 619px) {
+  .haven-settings {
+    --haven-settings-card-padding: 17px;
+    --haven-settings-card-gap: 14px;
+    padding: 12px 16px 28px;
+    background:
+      radial-gradient(circle at 92% 0%, var(--haven-color-accent-wash), transparent 230px),
+      var(--haven-color-canvas);
+  }
+
+  .haven-settings__header {
+    margin-bottom: 20px;
+    padding: 0 2px 16px;
+  }
+
+  .haven-settings__title {
+    font-size: clamp(32px, 10vw, 40px);
+  }
+
+  .haven-settings__card {
+    margin-right: -3px;
+    margin-left: -3px;
+    border-radius: 14px;
+    box-shadow: 0 11px 26px rgba(0, 0, 0, 0.32), inset 0 1px rgba(255, 255, 255, 0.025);
+  }
+}
+
+@media (min-width: 620px) {
+  .haven-home { padding: 40px 34px 58px; }
+  .haven-home__header { margin-bottom: 52px; }
+  .haven-home__welcome { min-height: 196px; }
+  .haven-bottom-nav {
+    right: auto;
+    left: 50%;
+    width: min(500px, calc(100% - 40px));
+    transform: translateX(-50%);
+  }
+}
+
+@media (min-width: 840px) {
+  .haven-home {
+    --haven-home-resume-padding: 28px 32px;
+    --haven-home-resume-avatar-size: 104px;
+    --haven-home-card-padding: 22px;
+    --haven-home-avatar-size: 90px;
+    --haven-home-portrait-radius: 30px;
+  }
+  .haven-home__companions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .haven-home__companion,
+  .haven-home__add { min-height: 252px; }
+  .haven-resume { min-height: 176px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .haven-surface--interactable,
+  .haven-icon-button,
+  .haven-bottom-nav__item { transition: none; }
+  .haven-resume--placeholder { animation: none; }
+  .haven-home__companion--dragging { transform: none; }
+  .haven-chat-list__spinner { animation: none; }
+}
