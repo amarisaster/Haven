@@ -170,8 +170,12 @@ export default function App() {
     openCompanion(newId);
   }, [openCompanion]);
 
-  const handleThreadCreated = useCallback((id: string) => {
+  const handleThreadCreated = useCallback((id: string, ephemeral?: number) => {
     setActiveThreadId(id);
+    // Carry the new thread's private flag from whoever created it (e.g. a
+    // branch), so the chat header pill starts in the right state instead of
+    // inheriting the previously open thread's.
+    setActiveThreadEphemeral(ephemeral);
   }, []);
 
   const handleSetupComplete = useCallback(() => {

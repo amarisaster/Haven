@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import type { Message, ToolCallRecord, StreamEvent } from '../lib/types';
 import type { ModelInfo } from '../lib/types';
-import { getMessages, sendChat, getCompanionStatus, getUserStatus, deleteMessage, reactMessage, pushPreference, getModels, activeCompanionId, getCodexRunContext, persistCodexMessage, uploadFile, setThreadEphemeral, getThreadContext, compactThread, type ThreadContext } from '../lib/api';
+import { getMessages, sendChat, getCompanionStatus, getUserStatus, deleteMessage, reactMessage, pushPreference, getModels, activeCompanionId, getCodexRunContext, persistCodexMessage, uploadFile, setThreadEphemeral, getThreadContext, compactThread, branchThread, type ThreadContext } from '../lib/api';
 import { sendChatCodex, setCodexProviderActive, subscribeCodexPresence } from '../lib/codex-ws';
 import { notifyCompanionMessage } from '../lib/notifications';
 import { wallpaperRepository } from '../lib/wallpaper-store';
@@ -15,7 +15,7 @@ import { loadCustomEmoji, useCustomEmojiList, renderEmojiText } from './MessageB
 
 interface ChatContainerProps {
   threadId: string | null;
-  onThreadCreated: (id: string) => void;
+  onThreadCreated: (id: string, ephemeral?: number) => void;
   companionName: string;
   companionAvatar?: string;
   onBack?: () => void;
@@ -444,6 +444,52 @@ export default function ChatContainer({ threadId, onThreadCreated, companionName
     await rewindAndSend(userIdx, userMsgAtIdx.content, userMsgAtIdx.image);
   }, [messages, rewindAndSend]);
 
+  // Live mirrors for the branch handler: its await window is long enough for
+  // the user to send a message, stream, navigate elsewhere, or leave the
+  // chat entirely (unmounting this component), and deciding with stale
+  // closure values is exactly how a split-screen happens.
+  const branchMountedRef = useRef(true);
+  useEffect(() => {
+    branchMountedRef.current = true;
+    return () => { branchMountedRef.current = false; };
+  }, []);
+  const threadIdRef = useRef(threadId);
+  threadIdRef.current = threadId;
+  const streamingContentRef = useRef(streamingContent);
+  streamingContentRef.current = streamingContent;
+  const branchingRef = useRef(false);
+
+  const handleBranchMessage = useCallback(async (messageId: string) => {
+    const sourceThreadId = threadIdRef.current;
+    if (!sourceThreadId || streamingContentRef.current !== null || sendingRef.current) return;
+    if (messageId.startsWith('temp-') || messageId.startsWith('comp-')) return;
+    if (branchingRef.current) return;
+    branchingRef.current = true;
+    setError(null);
+    try {
+      // Worker endpoint: POST /api/threads/:id/branch. Returns the new thread
+      // (id, title, ephemeral 0|1, copied_messages, branched_from_message_id);
+      // the optimistic id families (temp-/comp-) don't exist server-side, so
+      // branching them would 404.
+      const branched = await branchThread(sourceThreadId, messageId);
+      // The await window can outlive this container (user pressed Back) or
+      // overlap a send/stream or another thread switch. Branching still
+      // succeeds server-side — just never steer the UI from a dead
+      // component: hand the outcome to the user instead.
+      if (branchMountedRef.current && threadIdRef.current === sourceThreadId && !sendingRef.current && streamingContentRef.current === null) {
+        onThreadCreated(branched.id, Number(branched.ephemeral));
+      } else if (branchMountedRef.current) {
+        setError('Branch created — find it in the thread list.');
+      }
+    } catch (err) {
+      if (branchMountedRef.current && threadIdRef.current === sourceThreadId) {
+        setError(err instanceof Error ? err.message : 'Could not branch this conversation');
+      }
+    } finally {
+      branchingRef.current = false;
+    }
+  }, [onThreadCreated]);
+
   const handleReactMessage = useCallback((messageId: string, emoji: string) => {
     setMessages((prev) =>
       prev.map((m) => {
@@ -819,6 +865,7 @@ export default function ChatContainer({ threadId, onThreadCreated, companionName
         onReactMessage={handleReactMessage}
         onDeleteMessage={handleDeleteMessage}
         onRegenerateMessage={handleRegenerateMessage}
+        onBranchMessage={streamingContent === null ? handleBranchMessage : undefined}
         onRevertFile={handleRevertFile}
       />
 
