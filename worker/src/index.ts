@@ -410,6 +410,18 @@ async function executeMcpTool(
   return executeViaStreamableHTTP(serverUrl, serverKey, toolName, args);
 }
 
+function dedupeToolsByName(openaiTools: any[]): any[] {
+  const seen = new Set<string>();
+  const out: any[] = [];
+  for (const tool of openaiTools) {
+    const name = tool?.function?.name;
+    if (!name || seen.has(name)) continue;
+    seen.add(name);
+    out.push(tool);
+  }
+  return out;
+}
+
 function mcpToolsToOpenAI(tools: McpTool[]): any[] {
   return tools.map(t => ({
     type: 'function',
@@ -666,7 +678,7 @@ async function inferenceWithTools(
   // so the model sees them as a unified toolbox. Execution branches later on
   // whether the name is in NATIVE_TOOL_NAMES. web_search is only advertised
   // when the user flipped the per-message web-search toggle.
-  const openaiTools = [...mcpToolsToOpenAI(tools), ...NATIVE_TOOLS, ...(webSearch ? [WEB_SEARCH_TOOL] : [])];
+  const openaiTools = dedupeToolsByName([...mcpToolsToOpenAI(tools), ...NATIVE_TOOLS, ...(webSearch ? [WEB_SEARCH_TOOL] : [])]);
   const toolLookup = new Map(tools.map(t => [t.name, t]));
 
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -885,7 +897,7 @@ async function inferenceWithToolsStreamingOllama(
   temperature?: number,
   webSearch = false,
 ): Promise<{ content: string; toolResults: Array<{ name: string; arguments?: any; result: string; server?: string; ok: boolean }>; usage: UsageSink; interrupted?: boolean }> {
-  const openaiTools = [...mcpToolsToOpenAI(tools), ...NATIVE_TOOLS, ...(webSearch ? [WEB_SEARCH_TOOL] : [])];
+  const openaiTools = dedupeToolsByName([...mcpToolsToOpenAI(tools), ...NATIVE_TOOLS, ...(webSearch ? [WEB_SEARCH_TOOL] : [])]);
   const toolLookup = new Map(tools.map(t => [t.name, t]));
   const resolved = await resolveProviderConfig('ollama', env.DB, env);
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -1779,9 +1791,10 @@ const PROVIDER_ENDPOINTS: Record<string, { url: string; keyField: string; format
   xai: { url: 'https://api.x.ai/v1', keyField: 'xai_key', format: 'openai' },
   huggingface: { url: 'https://router.huggingface.co/v1', keyField: 'huggingface_key', format: 'openai' },
   moonshot: { url: 'https://api.moonshot.cn/v1', keyField: 'moonshot_key', format: 'openai' },
+  nanogpt: { url: 'https://api.nano-gpt.com/api/v1', keyField: 'nanogpt_key', format: 'openai' },
 };
 
-async function resolveProviderConfig(provider: string, db: D1Database, env: Env): Promise<{ url: string; key: string | null; format: 'openai' | 'anthropic' | 'ollama' }> {
+export async function resolveProviderConfig(provider: string, db: D1Database, env: Env): Promise<{ url: string; key: string | null; format: 'openai' | 'anthropic' | 'ollama' }> {
   if (provider === 'ollama') {
     const baseUrl = env.OLLAMA_URL || await getSettingValue(db, 'ollama_url') || 'https://api.ollama.com';
     const key = await getSettingValue(db, 'ollama_key');
@@ -1794,10 +1807,10 @@ async function resolveProviderConfig(provider: string, db: D1Database, env: Env)
   const endpoint = PROVIDER_ENDPOINTS[provider];
   if (endpoint) {
     const key = await getSettingValue(db, endpoint.keyField);
+    if (provider === 'nanogpt' && !key) throw new Error('NanoGPT API key is not configured');
     return { url: endpoint.url, key, format: endpoint.format };
   }
-  const orKey = env.OPENROUTER_API_KEY || await getSettingValue(db, 'openrouter_key');
-  return { url: 'https://openrouter.ai/api/v1', key: orKey, format: 'openai' };
+  throw new Error(`Unsupported provider: ${provider}`);
 }
 
 function stringifyOllamaContentPart(part: any): string {
@@ -1865,7 +1878,7 @@ function openaiToolsToAnthropic(openaiTools: any[]): any[] {
 
 // Returns whether a provider's toggle is on. Missing/empty = enabled
 // (default on, back-compat). Only the literal string "false" disables.
-async function isProviderEnabled(db: D1Database, provider: 'openrouter' | 'ollama' | 'custom' | 'codex'): Promise<boolean> {
+async function isProviderEnabled(db: D1Database, provider: 'openrouter' | 'ollama' | 'custom' | 'codex' | 'nanogpt'): Promise<boolean> {
   const val = await getSettingValue(db, `${provider}_enabled`);
   if (provider === 'codex') return val === 'true';
   return val !== 'false';
@@ -2544,8 +2557,8 @@ export default {
         if (!message) return json({ error: 'message required' }, 400);
 
         // Whitelist provider to prevent garbage input falling through to untested paths.
-        const ALLOWED_PROVIDERS = ['openrouter', 'ollama', 'openai', 'anthropic', 'groq', 'xai', 'huggingface', 'moonshot'];
-        if (!ALLOWED_PROVIDERS.includes(provider)) provider = 'openrouter';
+        const ALLOWED_PROVIDERS = ['openrouter', 'ollama', 'openai', 'anthropic', 'groq', 'xai', 'huggingface', 'moonshot', 'nanogpt'];
+        if (!ALLOWED_PROVIDERS.includes(provider)) return json({ error: 'unsupported provider' }, 400);
 
         // Model-shape override. Ollama slugs look like `name:tag`
         // (`gemma3:12b`, `qwen2.5:7b`, `kimi-k2-thinking:latest`) — no `/`.
@@ -3743,14 +3756,14 @@ export default {
       const ALLOWED_SETTINGS_KEYS = new Set([
         'provider',
         'openrouter_key', 'ollama_url', 'ollama_key', 'ollama_vision_fallback',
-        'anthropic_key', 'openai_key', 'groq_key', 'xai_key', 'huggingface_key', 'moonshot_key',
+        'anthropic_key', 'openai_key', 'groq_key', 'xai_key', 'huggingface_key', 'moonshot_key', 'nanogpt_key',
         'anthropic_cache',
         'custom_key', 'custom_base_url',
         'companion_status', 'companion_presence',
         'user_status', 'user_presence',
         'mcp_tool_limit',
         'giphy_key',
-        'openrouter_enabled', 'ollama_enabled', 'custom_enabled',
+        'openrouter_enabled', 'ollama_enabled', 'custom_enabled', 'nanogpt_enabled',
         'timezone',
         'usage_prices',
         'proactive_memory_enabled', 'memory_extract_every', 'memory_consolidate_at',
@@ -3944,10 +3957,11 @@ export default {
         const models: Array<{ id: string; name: string; provider: string; tier: string; description?: string; context_length?: number; supports_tools?: boolean; supports_vision?: boolean; supports_thinking?: boolean }> = [];
         // Per-provider toggles suppress that provider's models from the
         // picker entirely when disabled.
-        const [orEnabled, ollamaEnabled, customEnabled, codexEnabled, codexChannelEnabled, codexModels] = await Promise.all([
+        const [orEnabled, ollamaEnabled, customEnabled, nanogptEnabled, codexEnabled, codexChannelEnabled, codexModels] = await Promise.all([
           isProviderEnabled(env.DB, 'openrouter'),
           isProviderEnabled(env.DB, 'ollama'),
           isProviderEnabled(env.DB, 'custom'),
+          isProviderEnabled(env.DB, 'nanogpt'),
           isProviderEnabled(env.DB, 'codex'),
           getSettingValue(env.DB, 'codex_channel_enabled'),
           getSettingValue(env.DB, 'codex_models'),
@@ -4084,7 +4098,7 @@ export default {
                 { id: 'claude-haiku-4-5-20251001', name: 'Claude Haiku 4.5', provider: 'anthropic', tier: 'included', context_length: 200000 },
               );
             }
-          } else {
+          } else if (customProvider !== 'custom') {
             try {
               const res = await fetch(`${customBaseUrl}/models`, {
                 headers: { 'Authorization': `Bearer ${customKey}` },
@@ -4117,6 +4131,25 @@ export default {
           }
         }
 
+        // NanoGPT is a fixed OpenAI-compatible provider. Model IDs are kept
+        // byte-for-byte from its authenticated catalog; no capabilities or
+        // pricing are inferred from names.
+        const nanogptKey = nanogptEnabled ? await getSettingValue(env.DB, 'nanogpt_key') : null;
+        if (nanogptEnabled && nanogptKey) {
+          try {
+            const res = await fetch('https://api.nano-gpt.com/api/v1/models', {
+              headers: { 'Authorization': `Bearer ${nanogptKey}` },
+            });
+            if (res.ok) {
+              const data = await res.json() as any;
+              for (const m of (data.data || [])) {
+                if (typeof m?.id !== 'string' || !m.id) continue;
+                models.push({ id: m.id, name: m.id, provider: 'nanogpt', tier: 'included' });
+              }
+            }
+          } catch { /* Catalog failure leaves NanoGPT absent, never guessed. */ }
+        }
+
         const VISION_PATTERNS = /vision|vl|-v\b|4o|gemini|claude-3|claude-opus|claude-sonnet-4|claude-haiku|llava|pixtral|gpt-4-turbo|gpt-4\.1|kimi/i;
         const THINKING_PATTERNS = /thinking|reasoner|deepseek-r1|qwq|o1-|o3-|o4-|kimi.*thinking|claude-opus/i;
         const TOOLS_PATTERNS = /gpt-4|gpt-3\.5|claude|gemini|command-r|mistral-large|mistral-medium|llama-3|qwen|deepseek-v|glm/i;
@@ -4126,11 +4159,11 @@ export default {
           // of asserting something we made up from the name. Other providers
           // keep the name heuristic; OpenRouter already reports real modality
           // data above and takes neither path.
-          if (m.supports_vision === undefined && m.provider !== 'ollama') {
+          if (m.supports_vision === undefined && m.provider !== 'ollama' && m.provider !== 'nanogpt') {
             m.supports_vision = VISION_PATTERNS.test(m.id) || undefined;
           }
-          if (m.supports_thinking === undefined) m.supports_thinking = THINKING_PATTERNS.test(m.id) || undefined;
-          if (m.supports_tools === undefined) m.supports_tools = TOOLS_PATTERNS.test(m.id) || undefined;
+          if (m.supports_thinking === undefined && m.provider !== 'nanogpt') m.supports_thinking = THINKING_PATTERNS.test(m.id) || undefined;
+          if (m.supports_tools === undefined && m.provider !== 'nanogpt') m.supports_tools = TOOLS_PATTERNS.test(m.id) || undefined;
         }
 
         return json(models);

@@ -93,6 +93,7 @@ interface MessageBubbleProps {
   onBranch?: (messageId: string) => void;
   onDelete?: (messageId: string) => void;
   onRegenerate?: (messageId: string) => void;
+  onBranch?: (messageId: string) => void;
   onRevertFile?: (file: string) => void;
 }
 

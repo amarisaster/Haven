@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import type { Companion } from '../lib/types';
 import { listCompanions, setActiveCompanionId } from '../lib/api';
-import AuthMedia from './AuthMedia';
+import Avatar from './ui/Avatar';
 
 interface CompanionSwitcherProps {
   activeId: number;
   onSwitch: (companionId: number) => void;
-  onBackToGrid: () => void;
+  onOpenTools: () => void;
 }
 
 // Horizontal avatar strip shown in the thread-list header. Tapping any
@@ -14,7 +14,7 @@ interface CompanionSwitcherProps {
 // used on all subsequent requests) and triggers a nav back into their own
 // thread list. Only non-archived companions show up. If only one companion
 // exists the strip collapses (no need to switch).
-export default function CompanionSwitcher({ activeId, onSwitch, onBackToGrid }: CompanionSwitcherProps) {
+export default function CompanionSwitcher({ activeId, onSwitch, onOpenTools }: CompanionSwitcherProps) {
   const [companions, setCompanions] = useState<Companion[]>([]);
 
   useEffect(() => {
@@ -25,71 +25,37 @@ export default function CompanionSwitcher({ activeId, onSwitch, onBackToGrid }: 
     return () => { active = false; };
   }, []);
 
-  if (companions.length <= 1) return null;
-
   return (
-    <div style={{
-      display: 'flex', alignItems: 'center', gap: '8px',
-      padding: '4px 0', overflowX: 'auto',
-    }}>
-      <button
-        onClick={onBackToGrid}
-        title="Back to companions"
-        aria-label="Back to companions"
-        style={{
-          flex: '0 0 auto',
-          width: '28px', height: '28px', borderRadius: '50%',
-          background: 'transparent', border: '1px solid var(--haven-border)',
-          color: 'var(--haven-text-muted)', cursor: 'pointer',
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          fontSize: '14px',
-        }}
-      >⌂</button>
-
+    <div className="haven-chat-switcher" role="list" aria-label="Choose a companion">
+      <span role="listitem" className="haven-chat-switcher__entry">
+        <button type="button" className="haven-chat-switcher__tools" onClick={onOpenTools} aria-label="More tools" title="More tools">
+          <svg className="haven-chat-switcher__tools-icon" width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <circle cx="12" cy="5" r="1.6" />
+            <circle cx="12" cy="12" r="1.6" />
+            <circle cx="12" cy="19" r="1.6" />
+          </svg>
+        </button>
+      </span>
       {companions.map(c => {
         const isActive = c.id === activeId;
         return (
-          <button
-            key={c.id}
-            onClick={() => {
-              if (isActive) return;
-              setActiveCompanionId(c.id);
-              onSwitch(c.id);
-            }}
-            title={c.name}
-            aria-label={`Switch to ${c.name}`}
-            style={{
-              flex: '0 0 auto',
-              width: isActive ? '36px' : '30px',
-              height: isActive ? '36px' : '30px',
-              borderRadius: '50%',
-              border: isActive
-                ? '2px solid var(--haven-accent)'
-                : '1px solid var(--haven-border)',
-              background: 'var(--haven-surface)',
-              padding: 0, cursor: isActive ? 'default' : 'pointer',
-              overflow: 'hidden',
-              transition: 'all 0.15s ease',
-            }}
-          >
-            {c.avatar_url ? (
-              <AuthMedia
-                url={c.avatar_url}
-                type="img"
-                alt=""
-                style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-              />
-            ) : (
-              <div style={{
-                width: '100%', height: '100%',
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                fontSize: '12px', fontWeight: 600,
-                color: 'var(--haven-text-muted)',
-              }}>
-                {c.name.slice(0, 1).toUpperCase()}
-              </div>
-            )}
-          </button>
+          <span key={c.id} role="listitem" className="haven-chat-switcher__entry">
+            <button
+              type="button"
+              className={`haven-chat-switcher__item${isActive ? ' haven-chat-switcher__item--active' : ''}`}
+              onClick={() => {
+                if (isActive) return;
+                setActiveCompanionId(c.id);
+                onSwitch(c.id);
+              }}
+              title={c.name}
+              aria-label={`Show conversations with ${c.name}`}
+              aria-pressed={isActive}
+            >
+              <Avatar name={c.name} url={c.avatar_url} size="sm" />
+              <span className="haven-chat-switcher__name">{c.name}</span>
+            </button>
+          </span>
         );
       })}
     </div>

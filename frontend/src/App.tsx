@@ -1,5 +1,6 @@
-import { useState, useEffect, useCallback, Component, type ReactNode } from 'react';
+import { useState, useEffect, useCallback, useRef, Component, type ReactNode } from 'react';
 import { getCompanion, setActiveCompanionId, activeCompanionId, pullPreferences } from './lib/api';
+import type { Thread } from './lib/types';
 import { persistSet } from './lib/storage';
 import ThreadList from './components/ThreadList';
 import ChatContainer from './components/ChatContainer';
@@ -10,6 +11,15 @@ import AddCompanionWizard from './components/AddCompanionWizard';
 import Settings from './pages/Settings';
 import UpdateBanner from './components/UpdateBanner';
 import SecurityBanner from './components/SecurityBanner';
+import AppShell from './components/AppShell';
+import type { PrimaryView } from './components/BottomNav';
+import ChatToolsSheets from './components/ChatToolsSheets';
+import {
+  completionBackCount,
+  resolveChatToolsPop,
+  type ChatToolsChild,
+  type ChatToolsPanel,
+} from './lib/chat-tools-history';
 
 class AppErrorBoundary extends Component<{ children: ReactNode }, { error: string | null }> {
   state = { error: null as string | null };
@@ -56,6 +66,10 @@ const LS_VIEW = 'haven-view';
 const LS_THREAD = 'haven-active-thread';
 
 function readStoredView(): View {
+  // Cold-start rule (2026-11-30): opening the phone app always lands on Home;
+  // browser refreshes keep restoring the last view for F5-in-thread workflows.
+  const capWindow = window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } };
+  if (capWindow.Capacitor?.isNativePlatform?.()) return 'grid';
   const v = localStorage.getItem(LS_VIEW);
   if (v === 'grid' || v === 'threads' || v === 'chat' || v === 'settings') return v;
   return 'grid';
@@ -72,7 +86,12 @@ export default function App() {
   const [needsSetup, setNeedsSetup] = useState(false);
   const [showImport, setShowImport] = useState(false);
   const [showAddCompanion, setShowAddCompanion] = useState(false);
+  const [chatToolsPanel, setChatToolsPanel] = useState<ChatToolsPanel | null>(null);
+  const [launcherFocus, setLauncherFocus] = useState<ChatToolsChild | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const companionRequest = useRef(0);
+  const chatToolsOpener = useRef<HTMLElement | null>(null);
+  const pendingChatToolsBacks = useRef(0);
 
   // Persist on every change. Null thread clears the key so a fresh "new
   // chat" doesn't resurrect a deleted thread on next refresh.
@@ -84,8 +103,11 @@ export default function App() {
 
   // Fetch companion data for the active companion id (from localStorage).
   const refreshActiveCompanion = useCallback(async () => {
+    const requestedCompanionId = activeCompanionId();
+    const requestNumber = ++companionRequest.current;
     try {
       const c = await getCompanion();
+      if (requestNumber !== companionRequest.current || requestedCompanionId !== activeCompanionId()) return;
       setCompanionName(c.name || '');
       setCompanionAvatar(c.avatar_url || '');
       const hasRealName = c.name && c.name !== 'Companion';
@@ -107,13 +129,62 @@ export default function App() {
   // Handle browser back button
   useEffect(() => {
     const onPop = () => {
+      if (chatToolsPanel || pendingChatToolsBacks.current > 0) {
+        const transition = resolveChatToolsPop(chatToolsPanel, pendingChatToolsBacks.current);
+        pendingChatToolsBacks.current = transition.pendingBacks;
+        if (chatToolsPanel === 'import' && transition.panel !== 'import') setShowImport(false);
+        setChatToolsPanel(transition.panel);
+        if (transition.continueBack) window.history.back();
+        if (transition.restoreDotsFocus) requestAnimationFrame(() => chatToolsOpener.current?.focus());
+        return;
+      }
       if (view === 'chat') setView('threads');
       else if (view === 'settings') setView('threads');
       else if (view === 'threads') setView('grid');
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
-  }, [view]);
+  }, [chatToolsPanel, view]);
+
+  // Android hardware back in the Capacitor app mirrors the browser back path:
+  // feed the same popstate unwrap, and exit only when at the app's root view.
+  useEffect(() => {
+    const capWindow = window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } };
+    if (!capWindow.Capacitor?.isNativePlatform?.()) return;
+    let removeListener: (() => void) | null = null;
+    void (async () => {
+      try {
+        const { App: CapApp } = await import('@capacitor/app');
+        const handle = await CapApp.addListener('backButton', () => {
+          const hasBackState = chatToolsPanel !== null
+            || pendingChatToolsBacks.current > 0
+            || view !== 'grid';
+          if (hasBackState) window.history.back();
+          else void CapApp.exitApp();
+        });
+        removeListener = () => { void handle.remove(); };
+      } catch {
+        // Plugin unavailable — the webview default keeps handling back.
+      }
+    })();
+    return () => { removeListener?.(); };
+  }, [chatToolsPanel, view]);
+
+  const openChatTools = useCallback(() => {
+    chatToolsOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setLauncherFocus(null);
+    setChatToolsPanel('launcher');
+    window.history.pushState({ utility: 'launcher' }, '');
+  }, []);
+
+  const openChatTool = useCallback((panel: ChatToolsChild) => {
+    setLauncherFocus(panel);
+    setChatToolsPanel(panel);
+    if (panel === 'import') setShowImport(true);
+    window.history.pushState({ utility: panel }, '');
+  }, []);
+
+  const closeChatTool = useCallback(() => { window.history.back(); }, []);
 
   const openThread = useCallback((id: string, ephemeral?: number) => {
     setActiveThreadId(id);
@@ -130,6 +201,15 @@ export default function App() {
     setView('chat');
     window.history.pushState({ view: 'chat' }, '');
   }, []);
+
+  const resumeThread = useCallback((companionId: number, thread: Thread) => {
+    setActiveCompanionId(companionId);
+    refreshActiveCompanion();
+    setActiveThreadId(thread.id);
+    setActiveThreadEphemeral(thread.ephemeral);
+    setView('chat');
+    window.history.pushState({ view: 'chat' }, '');
+  }, [refreshActiveCompanion]);
 
   const goBack = useCallback(() => {
     setView('threads');
@@ -178,6 +258,15 @@ export default function App() {
     setActiveThreadEphemeral(ephemeral);
   }, []);
 
+  const navigatePrimary = useCallback((nextView: PrimaryView) => {
+    setView(nextView);
+    if (nextView !== 'threads') {
+      setActiveThreadId(null);
+      setActiveThreadEphemeral(undefined);
+    }
+    window.history.pushState({ view: nextView }, '');
+  }, []);
+
   const handleSetupComplete = useCallback(() => {
     persistSet('haven-setup-done', '1');
     setNeedsSetup(false);
@@ -215,30 +304,6 @@ export default function App() {
       <UpdateBanner />
       <SecurityBanner />
 
-      {/* Companion grid (home) — v1.7 multi-companion landing */}
-      {view === 'grid' && (
-        <CompanionGrid
-          onOpenCompanion={openCompanion}
-          onAddCompanion={handleAddCompanion}
-          onOpenSettings={() => { setView('settings'); window.history.pushState({ view: 'settings' }, ''); }}
-        />
-      )}
-
-      {/* Thread List — scoped to the active companion */}
-      {view === 'threads' && (
-        <ThreadList
-          companionName={companionName}
-          companionAvatar={companionAvatar}
-          onSelectThread={openThread}
-          onNewThread={openNewThread}
-          onOpenSettings={() => { setView('settings'); window.history.pushState({ view: 'settings' }, ''); }}
-          onOpenImport={() => setShowImport(true)}
-          onSwitchCompanion={handleSwitchCompanion}
-          onBackToGrid={goToGrid}
-          activeCompanionId={activeCompanionId()}
-        />
-      )}
-
       {/* Chat */}
       {view === 'chat' && (
         <ChatContainer
@@ -251,19 +316,59 @@ export default function App() {
         />
       )}
 
-      {/* Settings */}
-      {view === 'settings' && (
-        <SettingsErrorBoundary onBack={goBack}>
-          <Settings onImport={() => setShowImport(true)} onBack={goBack} />
-        </SettingsErrorBoundary>
+      {view !== 'chat' && (
+        <AppShell activeView={view} onNavigate={navigatePrimary}>
+          {/* Companion home */}
+          {view === 'grid' && (
+            <CompanionGrid
+              onOpenCompanion={openCompanion}
+              onResumeThread={resumeThread}
+              onAddCompanion={handleAddCompanion}
+            />
+          )}
+
+          {/* Thread List — scoped to the active companion */}
+          {view === 'threads' && (
+            <ThreadList
+              companionName={companionName}
+              companionAvatar={companionAvatar}
+              onSelectThread={openThread}
+              onNewThread={openNewThread}
+              onOpenSettings={() => navigatePrimary('settings')}
+              onOpenTools={openChatTools}
+              onSwitchCompanion={handleSwitchCompanion}
+              onBackToGrid={goToGrid}
+              activeCompanionId={activeCompanionId()}
+            />
+          )}
+
+          {/* Settings and technical controls remain in their existing screen. */}
+          {view === 'settings' && (
+            <SettingsErrorBoundary onBack={goBack}>
+              <Settings onImport={() => setShowImport(true)} onBack={goBack} />
+            </SettingsErrorBoundary>
+          )}
+        </AppShell>
       )}
 
       {/* Import Wizard */}
       {showImport && (
         <ImportWizard
-          onClose={() => setShowImport(false)}
-          onComplete={() => { setShowImport(false); setView('threads'); }}
+          onClose={() => { if (chatToolsPanel === 'import') closeChatTool(); else setShowImport(false); }}
+          onComplete={() => {
+            setShowImport(false);
+            setView('threads');
+            const backs = completionBackCount(chatToolsPanel);
+            if (backs > 0) {
+              pendingChatToolsBacks.current = backs;
+              window.history.back();
+            }
+          }}
         />
+      )}
+
+      {chatToolsPanel && chatToolsPanel !== 'import' && (
+        <ChatToolsSheets panel={chatToolsPanel} onClose={closeChatTool} onOpen={openChatTool} launcherFocus={launcherFocus} />
       )}
 
       {/* Add Companion Wizard (v1.7) */}

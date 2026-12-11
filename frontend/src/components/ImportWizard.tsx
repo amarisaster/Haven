@@ -2,7 +2,7 @@
  * ImportWizard — Step-by-step chat import from other platforms
  */
 
-import { useState, useRef } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import JSZip from 'jszip';
 import { autoDetectAndParse, isNexusChatMarkdown, parseNexusChatMarkdown, type ImportResult } from '../lib/importers';
 import { createThread, updateCompanion, addIdentity, apiBase, importCompanion, setActiveCompanionId, getAuthToken } from '../lib/api';
@@ -21,8 +21,18 @@ export default function ImportWizard({ onClose, onComplete }: ImportWizardProps)
   const [importedCount, setImportedCount] = useState(0);
   const [importKind, setImportKind] = useState<'threads' | 'companion'>('threads');
   const fileRef = useRef<HTMLInputElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
 
-  const parseJsonData = (data: any): ImportResult => {
+  useEffect(() => {
+    dialogRef.current?.focus();
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleEscape);
+    return () => window.removeEventListener('keydown', handleEscape);
+  }, [onClose]);
+
+  const parseJsonData = (data: unknown): ImportResult => {
     return autoDetectAndParse(data);
   };
 
@@ -181,7 +191,7 @@ export default function ImportWizard({ onClose, onComplete }: ImportWizardProps)
         if (result.identity.systemPrompt) {
           await addIdentity({ content: result.identity.systemPrompt, identity_type: 'anchor', priority: 9, pinned: true });
         }
-      } catch {}
+      } catch { /* continue importing threads even if identity import fails */ }
     }
 
     // Import threads
@@ -208,7 +218,7 @@ export default function ImportWizard({ onClose, onComplete }: ImportWizardProps)
           }
           imported++;
         }
-      } catch {}
+      } catch { /* continue with the remaining selected threads */ }
       setProgress(p => ({ ...p, current: p.current + 1 }));
     }
 
@@ -242,11 +252,11 @@ export default function ImportWizard({ onClose, onComplete }: ImportWizardProps)
 
   return (
     <div style={sectionStyle} onClick={onClose}>
-      <div style={cardStyle} onClick={e => e.stopPropagation()}>
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="import-dialog-title" tabIndex={-1} style={cardStyle} onClick={e => e.stopPropagation()}>
         {/* Header */}
         <div style={{ padding: '20px 24px', borderBottom: '1px solid var(--haven-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <h2 style={{ fontSize: '16px', fontWeight: 600, color: 'var(--haven-text)', margin: 0 }}>Import Conversations</h2>
-          <button onClick={onClose} style={{ background: 'none', border: 'none', color: 'var(--haven-text-muted)', cursor: 'pointer', fontSize: '18px' }}>x</button>
+          <h2 id="import-dialog-title" style={{ fontSize: '16px', fontWeight: 600, color: 'var(--haven-text)', margin: 0 }}>Import Conversations</h2>
+          <button onClick={onClose} aria-label="Close import" style={{ width: '44px', height: '44px', background: 'none', border: 'none', color: 'var(--haven-text-muted)', cursor: 'pointer', fontSize: '18px' }}>x</button>
         </div>
 
         <div style={{ padding: '24px', overflowY: 'auto', flex: 1 }}>

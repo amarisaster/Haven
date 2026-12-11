@@ -4,6 +4,7 @@
 
 import type { Thread, Message, Companion, CompanionFile, Identity, ModelInfo } from './types';
 import { persistSet, persistRemove } from './storage';
+import { readCanonicalUserName } from './user-name';
 
 // Resolved per-call so SetupWizard/Settings changes to localStorage take effect
 // without a page reload. On native APKs this is the only way the user can
@@ -166,6 +167,19 @@ export type ThreadContext = {
   estimated?: true;
   estimate_basis?: string;
 };
+
+// Fork the conversation into a fresh, independent thread at any message:
+// both branches keep the history before that point, and nothing either side
+// does afterwards — reactions, edits, deletes, sends — touches the other.
+export const branchThread = (threadId: string, messageId: string) =>
+  post<{
+    id: string;
+    title: string;
+    ephemeral: 0 | 1;
+    copied_messages: number;
+    branched_from_message_id: string;
+  }>(`/api/threads/${threadId}/branch`, { messageId });
+
 export const getThreadContext = (id: string, provider: string, model: string, webSearch = false) => {
   const query = new URLSearchParams({ provider, model });
   if (webSearch) query.set('web_search', 'true');
@@ -349,6 +363,9 @@ const PREF_KEYS = [
 
 export async function pullPreferences(): Promise<void> {
   try {
+    // Migrate the retired home-only greeting key before reconciliation so a
+    // legacy name is uploaded through the existing synced preference path.
+    readCanonicalUserName();
     const prefs = await get<Record<string, string>>('/api/preferences');
     const serverHasData = Object.keys(prefs).length > 0;
     if (serverHasData) {
