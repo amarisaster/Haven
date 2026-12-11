@@ -133,19 +133,6 @@ export const renameThread = (id: string, title: string) => put<{ success: boolea
 // so a roleplay can't leak into long-term memory.
 export const setThreadEphemeral = (id: string, ephemeral: boolean) =>
   put<{ success: boolean }>(`/api/threads/${id}`, { ephemeral });
-// Fork the conversation into a fresh, independent thread at any message:
-// both branches keep the history before that point, and nothing either side
-// does afterwards — reactions, edits, deletes, sends — touches the other.
-export const branchThread = (threadId: string, messageId: string) =>
-  post<{
-    id: string;
-    title: string;
-    // The worker stores the private flag as 0/1; match it rather than
-    // coercing through a boolean.
-    ephemeral: 0 | 1;
-    copied_messages: number;
-    branched_from_message_id: string;
-  }>(`/api/threads/${threadId}/branch`, { messageId });
 // What the model ACTUALLY receives for a thread, vs how much has ever been said
 // in it. Asked of the server because only the worker knows how it windows the
 // history — computing it client-side is what made the old counter wrong.

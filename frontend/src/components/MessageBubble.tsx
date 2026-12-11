@@ -90,7 +90,6 @@ interface MessageBubbleProps {
   companionAvatar?: string;
   onEdit?: (messageId: string, newContent: string) => void;
   onReact?: (messageId: string, emoji: string) => void;
-  onBranch?: (messageId: string) => void;
   onDelete?: (messageId: string) => void;
   onRegenerate?: (messageId: string) => void;
   onBranch?: (messageId: string) => void;
