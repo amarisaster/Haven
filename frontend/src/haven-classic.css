@@ -92,6 +92,129 @@
   overflow: hidden;
 }
 
+.haven-side-nav,
+.haven-side-nav-reveal {
+  display: none;
+}
+
+@media (min-width: 900px) {
+  .haven-app-shell {
+    display: flex;
+    flex-direction: row;
+  }
+
+  .haven-app-shell__content {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding-bottom: 0;
+  }
+
+  .haven-bottom-nav {
+    display: none !important;
+  }
+
+  .haven-side-nav {
+    display: flex;
+    flex-direction: column;
+    flex: 0 0 232px;
+    width: 232px;
+    height: 100%;
+    padding: 20px 14px;
+    background: var(--haven-color-surface);
+    border-right: 1px solid var(--haven-color-border);
+    transition: width 180ms ease, flex-basis 180ms ease, padding 180ms ease, opacity 160ms ease, border-color 160ms ease;
+    overflow: hidden;
+  }
+
+  .haven-side-nav--hidden {
+    flex: 0 0 0px;
+    width: 0;
+    padding-left: 0;
+    padding-right: 0;
+    border-right-color: transparent;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .haven-side-nav__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 4px 6px 16px;
+    margin-bottom: 8px;
+    border-bottom: 1px solid var(--haven-color-border);
+  }
+
+  .haven-side-nav__brand {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.16em;
+    color: var(--haven-color-text-secondary);
+  }
+
+  .haven-side-nav__toggle {
+    width: 34px;
+    min-width: 34px;
+    height: 34px;
+  }
+
+  .haven-side-nav__list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .haven-side-nav__item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    padding: 11px 14px;
+    border: 1px solid transparent;
+    border-radius: var(--haven-radius-md);
+    background: transparent;
+    color: var(--haven-color-text-secondary);
+    font: inherit;
+    font-size: 14px;
+    font-weight: 500;
+    text-align: left;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 150ms ease, color 150ms ease, border-color 150ms ease;
+  }
+
+  .haven-side-nav__item:hover {
+    background: var(--haven-color-surface-raised);
+    color: var(--haven-color-text);
+  }
+
+  .haven-side-nav__item--active {
+    background: var(--haven-color-surface-raised);
+    border-color: var(--haven-color-border-strong);
+    color: var(--haven-color-text);
+    font-weight: 600;
+  }
+
+  .haven-side-nav__item:focus-visible {
+    outline: 3px solid var(--haven-focus-ring);
+    outline-offset: 2px;
+  }
+
+  .haven-side-nav-reveal {
+    display: inline-grid;
+    position: absolute;
+    top: 16px;
+    left: 16px;
+    z-index: 45;
+    width: 38px;
+    min-width: 38px;
+    height: 38px;
+    background: var(--haven-color-surface);
+    border: 1px solid var(--haven-color-border);
+    box-shadow: var(--haven-shadow-card);
+  }
+}
+
 .haven-scroll-end-spacer { display: none; }
 
 .haven-bottom-nav {
